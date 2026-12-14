@@ -1,11 +1,10 @@
 """Train the sign classifier.
 
 Examples:
-  python train.py                   # your data (+ BdSL47 for the signs you recorded)
-                                    # no data of your own yet? -> BdSL47 only (all 47 signs)
+  python train.py                   # all 47 BdSL47 signs + your own recordings (if any)
+  python train.py --just-my-signs   # only the signs you recorded (README Level 1 style)
   python train.py --model rf        # Random Forest instead of the small neural network
   python train.py --only-mine       # ignore BdSL47
-  python train.py --all-signs       # keep every BdSL47 sign, not only the ones you recorded
   python train.py --signs digits    # only ০-৯ (Level 2).  --signs letters = only the 37 letters
   python train.py --test-session s3 # test on this session (default: your last one)
 """
@@ -61,32 +60,48 @@ def load_csv(path):
     return pd.read_csv(path, dtype={"session": str}) if path.exists() else pd.DataFrame()
 
 
+def is_bdsl(sessions):
+    """True for BdSL47 rows (their sessions are named bdsl47_...), False for your own."""
+    return sessions.astype(str).str.startswith("bdsl47_").to_numpy()
+
+
 def split(mine, extra, test_session):
-    """-> train_df, test_df, a sentence that says what the test measures."""
-    if not mine.empty:
+    """-> train_df, test_df, a sentence that says what the test measures.
+
+    Your samples: tested on a session the model never saw (default: your last one).
+    BdSL47: tested on signers the model never saw (s09, s10). With both, you get both numbers.
+    """
+    if not mine.empty and not test_session:
         sessions = sorted(mine["session"].unique())
-        test_session = test_session or (sessions[-1] if len(sessions) > 1 else None)
+        test_session = sessions[-1] if len(sessions) > 1 else None
+    everything = pd.concat([d for d in (mine, extra) if not d.empty], ignore_index=True)
+    session = everything["session"].astype(str)
+    is_test = np.zeros(len(everything), bool)
+    desc = []
     if test_session:
-        everything = pd.concat([d for d in (mine, extra) if not d.empty])
-        test_df = everything[everything["session"] == test_session]
-        if test_df.empty:
+        is_test |= (session == test_session).to_numpy()
+        if not is_test.any():
             raise SystemExit(f"No samples with session '{test_session}'.")
-        train_df = everything[everything["session"] != test_session]
-        return train_df, test_df, f"session '{test_session}' (never seen in training)"
-    if not mine.empty:
-        train_mine, test_df = train_test_split(mine, test_size=0.2, stratify=mine["label"],
-                                               random_state=42)
-        print("Only 1 session -> random split. The score will look TOO good.")
+        desc.append(f"session '{test_session}' (never seen in training)")
+    elif not mine.empty:                       # your rows come first in `everything`
+        _, picked = train_test_split(np.arange(len(mine)), test_size=0.2, stratify=mine["label"],
+                                     random_state=42)
+        is_test[picked] = True
+        print("Only 1 session of your own -> random split. Your score will look TOO good.")
         print("Tip: record a 2nd session (--session s2) at another time/light for an honest test.")
-        return pd.concat([d for d in (train_mine, extra) if not d.empty]), test_df, \
-            "random 20% of your only session (too optimistic)"
-    held_out = extra["session"].str.endswith(BDSL_TEST_SIGNERS)
-    if not held_out.any() or held_out.all():
-        train_df, test_df = train_test_split(extra, test_size=0.2, stratify=extra["label"],
-                                             random_state=42)
-        return train_df, test_df, "random 20% of the BdSL47 samples (too optimistic)"
-    return extra[~held_out], extra[held_out], \
-        f"{extra.loc[held_out, 'session'].nunique()} BdSL47 signers never seen in training"
+        desc.append("random 20% of your only session (too optimistic)")
+    if not extra.empty:
+        bdsl = is_bdsl(session)
+        held = bdsl & session.str.endswith(BDSL_TEST_SIGNERS).to_numpy()
+        if held.any() and (bdsl & ~held).any():
+            is_test |= held
+            desc.append(f"{session[held].nunique()} BdSL47 signers never seen in training")
+        elif mine.empty:
+            _, picked = train_test_split(np.arange(len(everything)), test_size=0.2,
+                                         stratify=everything["label"], random_state=42)
+            is_test[picked] = True
+            desc.append("random 20% of the BdSL47 samples (too optimistic)")
+    return everything[~is_test], everything[is_test], " + ".join(desc)
 
 
 def main(argv=None):
@@ -94,8 +109,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", choices=["mlp", "rf"], default="mlp")
     parser.add_argument("--only-mine", action="store_true", help="do not use BdSL47 data")
-    parser.add_argument("--all-signs", action="store_true",
-                        help="use every BdSL47 sign, also the ones you did not record")
+    parser.add_argument("--just-my-signs", action="store_true",
+                        help="only the signs you recorded, not all 47 (README Level 1 style)")
+    parser.add_argument("--all-signs", action="store_true", help=argparse.SUPPRESS)  # old name; now the default
     parser.add_argument("--signs", choices=list(SIGN_SETS), default="all")
     parser.add_argument("--test-session", help="session used only for testing (default: your last one)")
     args = parser.parse_args(argv)
@@ -109,8 +125,13 @@ def main(argv=None):
     if mine.empty and extra.empty:
         raise SystemExit("No data yet. Run collect_data.py (your signs) and/or prepare_bdsl47.py.")
 
-    if not mine.empty and not extra.empty and not args.all_signs:
+    if not mine.empty and not extra.empty and args.just_my_signs:
         extra = extra[extra["label"].isin(mine["label"].unique())]  # only signs you recorded too
+    n_signs = len(set().union(*(d["label"] for d in (mine, extra) if not d.empty)))
+    if n_signs < 2:
+        raise SystemExit(f"That would make a model that knows only {n_signs} sign, so it would see that sign "
+                         "everywhere. Your current model was NOT changed.\n"
+                         "Run 'python train.py' (all 47 signs + your recordings), or record more signs.")
     if not extra.empty:
         print(f"Using {len(extra)} BdSL47 samples (other people's hands).")
     if not mine.empty:
@@ -129,7 +150,15 @@ def main(argv=None):
     acc = accuracy_score(y_test, pred)
 
     print(f"\nTest accuracy: {acc:.1%}  ({len(y_test)} test samples, "
-          f"trained on {len(y_train)} in {time.time() - start:.0f}s)\n")
+          f"trained on {len(y_train)} in {time.time() - start:.0f}s)")
+    from_bdsl = is_bdsl(test_df["session"])
+    by_group = {}
+    if from_bdsl.any() and not from_bdsl.all():
+        by_group = {"my_hand": float(accuracy_score(y_test[~from_bdsl], pred[~from_bdsl])),
+                    "new_people": float(accuracy_score(y_test[from_bdsl], pred[from_bdsl]))}
+        print(f"  on YOUR hand: {by_group['my_hand']:.1%} ({(~from_bdsl).sum()} samples)   "
+              f"on NEW people (BdSL47): {by_group['new_people']:.1%} ({from_bdsl.sum()} samples)")
+    print()
     shown = sorted(set(y_test))
     print(classification_report(y_test, pred, labels=shown, zero_division=0,
                                 target_names=[f"{c} {labels.get(c, '?')}" for c in shown]))
@@ -151,6 +180,7 @@ def main(argv=None):
         "date": time.strftime("%Y-%m-%d %H:%M"),
         "model": args.model, "signs": args.signs,
         "test": test_desc, "test_accuracy": round(float(acc), 4), "test_samples": int(len(y_test)),
+        **{f"test_accuracy_{k}": round(v, 4) for k, v in by_group.items()},
         "per_sign_accuracy": {f"{c} {labels.get(c, '?')}": round(a, 3) for c, a in per_sign.items()},
         "top_mixups": [f"{labels.get(t, t)} -> {labels.get(p, p)}: {n}"
                        for (t, p), n in mixups.most_common(10)],

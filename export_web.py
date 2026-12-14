@@ -41,7 +41,9 @@ def export_model(model, labels):
     scaler = next((s for s in steps if isinstance(s, StandardScaler)), None)
     mlp = steps[-1]
     if mlp.out_activation_ != "softmax" or mlp.activation != "relu":
-        raise SystemExit(f"Unsupported network: hidden={mlp.activation}, output={mlp.out_activation_}")
+        raise SystemExit(f"This model cannot be used in the web app (hidden={mlp.activation}, "
+                         f"output={mlp.out_activation_}, {len(mlp.classes_)} sign(s)). It needs the "
+                         "small neural network and at least 3 signs. Run: python train.py")
     n_in = mlp.coefs_[0].shape[0]
     classes = [int(c) for c in mlp.classes_]
     return {
@@ -95,9 +97,9 @@ def main(argv=None):
     size_kb = (out / "model.json").stat().st_size / 1024
     print(f"Exported {len(data['classes'])} signs, {data['n_inputs']} inputs -> {out / 'model.json'} "
           f"({size_kb:.0f} KB)")
-    print("Try it:  python -m http.server 8000 --directory web   then open http://localhost:8000")
     return data
 
 
 if __name__ == "__main__":
     main()
+    print("Try it:  python start.py   (opens the app in your browser)")

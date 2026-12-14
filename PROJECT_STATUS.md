@@ -24,7 +24,7 @@ app much more accurate for your hand.
 |---|---|---|---|
 | 0 | Setup: `.venv` (Python 3.12), packages, hand model, Bangla font, `labels.json`, `.gitignore` | ✅ Done | `mediapipe 1.4.0` imports; model + font files present |
 | 1 | `hand_utils.py` (hand points, features, drawing, Bangla text) | ✅ Done | 8 tests, incl. real hand detection on 47 sign photos |
-| 2 | `collect_data.py` (record your signs) | ✅ Code done · ⏳ **your recording not done** | 3 tests with a fake webcam; your real webcam opens (640×480) |
+| 2 | `collect_data.py` (record your signs) | ✅ Done · 🟡 **you started**: sign ১ recorded (300 samples, 2 sittings) | 3 tests with a fake webcam; your real recordings trained in |
 | 3 | `train.py` (train + honest test) | ✅ Done | 6 tests; real training run below |
 | 4 | `app.py` (live detector + word builder) | ✅ Done | 8 tests, incl. a full run with a fake webcam that types "১" |
 | 5 | `prepare_bdsl47.py` (BdSL47 dataset) | ✅ Done | 47,000 samples, all 47 signs, 20 signer folders |
@@ -38,7 +38,7 @@ app much more accurate for your hand.
 | Level 3 — 37 letters + BdSL47 | ✅ Done |
 | Level 4 — web version | ✅ Done |
 
-Tests: **34 passed** — run `.\.venv\Scripts\python.exe -m pytest tests`
+Tests: **36 passed** — run `.\.venv\Scripts\python.exe -m pytest tests`
 
 ### Conversation mode (added after your request: "not good for full conversation")
 
@@ -79,7 +79,8 @@ How it works:
 
 | Test | Result |
 |---|---|
-| 4 BdSL47 signers kept out of training (`python train.py`) | **72.1%** (9,400 samples) |
+| 4 BdSL47 signers kept out of training (`python train.py`) | **72.1%** (9,400 samples) → **73.1%** with your ১ recordings added |
+| Your own hand, sign ১, 2nd sitting (never seen in training) | **100%** (100 samples) |
 | 5-fold test, each time 4 signers kept out | **68.0%** average |
 | Same 5-fold test with only the README's 63 numbers | 64.4% (MLP) · 56.4% (Random Forest) |
 
@@ -114,7 +115,11 @@ test. On a **new** person it is ~70%. This is why recording your own hand (Step 
    distances and hand direction, all computed from the same 63 numbers, so the CSV format is unchanged.
    On new people this raised accuracy from 64.4% to 67.2% (same network, 5-fold test), better in every fold.
 6. **`train.py` works without your data**: it trains on BdSL47 only and tests on 4 signers it never saw.
-   New options: `--signs digits|letters|all`, `--all-signs`. It also writes `models/train_report.json`.
+   New options: `--signs digits|letters|all`, `--just-my-signs`. It also writes `models/train_report.json`.
+   **Changed after your first recording:** the README version trains only on the signs you recorded. You recorded
+   only ১, so the model knew 1 sign and saw ১ everywhere (and the web export failed). Now `python train.py` always
+   keeps all 47 signs and adds your recordings. It refuses to save a 1-sign model, and it reports two scores:
+   on your hand and on new people. The old behaviour is `--just-my-signs`.
 7. **Bangla text in the OpenCV window**: the Noto font has no `/` or `0-9`, so those showed as □. Now Bangla
    parts use the Bangla font and the rest a Latin font. য় ড় ঢ় are drawn in their one-letter form so the dot sits right.
 8. **MediaPipe finds the hand fresh in every frame** (not "tracking" mode). BdSL47 was made that way, and it scored
@@ -138,8 +143,8 @@ python app.py --digits-only        # only ০–৯, better for typing numbers
 # make it learn YOUR hand (recommended):
 python collect_data.py --label 38 --samples 200 --session s1     # repeat for each sign you want
 python collect_data.py --label 38 --samples 100 --session s2     # 2nd sitting = honest test
-python train.py                    # your data + BdSL47 for the signs you recorded
-python train.py --all-signs        # ...or keep all 47 BdSL47 signs too
+python train.py                    # all 47 signs + your recordings
+python train.py --just-my-signs    # ...or only the signs you recorded (Level 1 practice)
 
 # conversation app (web) — trains/exports if needed, then opens the browser
 python start.py                    # or double-click start.bat
@@ -154,7 +159,7 @@ In the app: **Start camera** → hold a sign ~1 s to add it → lower your hand 
 
 ## Not done / honest limits
 
-- ⏳ **Your own recordings (Step 2)** — needs your hand in front of the camera. After you record, run `python train.py` again.
+- 🟡 **Your own recordings (Step 2)** — sign ১ is done (300 samples). Record the signs you use most the same way, then run `python train.py` again. It keeps all 47 signs every time.
 - ✅ **Live test with a real hand** — you confirmed it detects letters and 0–9.
 - ❌ **Moving word signs from a dataset (BdSLW60)**: 2.5–25 GB, needs a Kaggle login, NonCommercial-NoDerivatives
   licence, hours of processing, and its authors reach only ~75%. Not used. Instead: word prediction + your own word signs.
@@ -185,7 +190,7 @@ In the app: **Start camera** → hold a sign ~1 s to add it → lower your hand 
 | `assets/signs/` | example photo of every sign (BdSL47 paper, Table 2, CC BY 4.0) |
 | `docs/sign_chart_*.png` | the full sign chart pages from the paper |
 | `words.py`, `web/words.js`, `assets/words_bn.txt` | word prediction (30,000 Bangla words from film subtitles, FrequencyWords, MIT) |
-| `tests/` | 34 automated tests (fake webcam, Node checks of the web code) |
+| `tests/` | 36 automated tests (fake webcam, Node checks of the web code) |
 
 **Dataset citation:** Rayeed, S.M., Tuba, S.T., Mahmud, H., et al. (2023). *BdSL47: A complete depth-based Bangla sign
 alphabet and digit dataset.* Data in Brief 51, 109799. Data: Mendeley Data, doi: 10.17632/pbb3w3f92y.3 (CC BY 4.0).

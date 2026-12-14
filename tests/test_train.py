@@ -58,15 +58,38 @@ def test_bdsl_only_without_test_signers_falls_back_to_random_split(paths):
     assert "random 20%" in report["test"] and report["test_samples"] == 16
 
 
-def test_own_sessions_test_on_last_session_and_filter_bdsl(paths):
+def test_own_sessions_keep_all_signs_by_default(paths):
     _fake_rows([38, 39], ["s1", "s2"], seed=1).to_csv(paths["mine"], index=False)
     _fake_rows([38, 39, 40, 0], ["bdsl47_digit_s01"], seed=2).to_csv(paths["bdsl"], index=False)
     report = train.main([])                                   # default model (neural network)
     assert report["test"].startswith("session 's2'")
-    assert report["bdsl47_samples"] == 2 * 40                # only the signs I recorded (38, 39)
-    assert report["test_accuracy"] > 0.9
-    report = train.main(["--all-signs", "--model", "rf"])
     assert report["bdsl47_samples"] == 4 * 40 and report["final_model_signs"] == 4
+    assert report["test_accuracy"] > 0.9
+    report = train.main(["--just-my-signs", "--model", "rf"])
+    assert report["bdsl47_samples"] == 2 * 40 and report["final_model_signs"] == 2   # only 38, 39
+    report = train.main(["--all-signs", "--model", "rf"])     # old option still accepted
+    assert report["final_model_signs"] == 4
+
+
+def test_own_session_plus_unseen_bdsl_signers_gives_two_scores(paths):
+    _fake_rows([38], ["s1", "s2"], seed=1).to_csv(paths["mine"], index=False)
+    sessions = [f"bdsl47_digit_s{i:02d}" for i in range(1, 11)]
+    _fake_rows([38, 39, 40], sessions, n=10, seed=2).to_csv(paths["bdsl"], index=False)
+    report = train.main(["--model", "rf"])
+    assert report["test"] == "session 's2' (never seen in training) + 2 BdSL47 signers never seen in training"
+    assert report["test_samples"] == 40 + 2 * 3 * 10
+    assert report["test_accuracy_my_hand"] > 0.9 and report["test_accuracy_new_people"] > 0.9
+    assert report["final_model_signs"] == 3
+
+
+def test_refuses_one_sign_model_and_keeps_old_model(paths):
+    _fake_rows([38], ["s1", "s2"], seed=1).to_csv(paths["mine"], index=False)
+    _fake_rows([38, 39], ["bdsl47_digit_s01"], seed=2).to_csv(paths["bdsl"], index=False)
+    paths["model"].write_bytes(b"old model")
+    for argv in (["--just-my-signs"], ["--only-mine"]):
+        with pytest.raises(SystemExit, match="only 1 sign"):
+            train.main(argv)
+    assert paths["model"].read_bytes() == b"old model"
 
 
 def test_single_session_random_split_and_sign_filter(paths, capsys):

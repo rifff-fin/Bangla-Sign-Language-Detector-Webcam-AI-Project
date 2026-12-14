@@ -113,16 +113,20 @@ Tip: move your hand a little (closer, farther, slightly turned) while recording.
 **b) Train again.**
 
 ```powershell
-python train.py                   # your data + BdSL47 for the signs you recorded
-python train.py --all-signs       # your data + ALL 47 BdSL47 signs
-python train.py --only-mine       # only your recordings
+python train.py                   # all 47 signs (BdSL47) + your recordings  ← use this
+python train.py --just-my-signs   # only the signs you recorded (README Level 1 practice)
+python train.py --only-mine       # only your recordings, no BdSL47
 python train.py --signs digits    # only digits   (also: letters, all)
 python train.py --model rf        # Random Forest instead of the default small neural network (mlp)
 python train.py --test-session s2 # choose which of your sittings is kept for testing
 ```
 
-It prints the accuracy on data it did not train on and saves `models/bdsl_model.joblib` and
-`models/train_report.json`.
+It prints the accuracy on data it did not train on, **on your hand** (your last sitting) and **on new
+people** (4 BdSL47 signers it never saw), and saves `models/bdsl_model.joblib` and `models/train_report.json`.
+It refuses to save a model that knows only 1 sign; your old model stays.
+
+You can record signs one by one over time. Every `python train.py` keeps all 47 signs and adds everything
+you recorded so far.
 
 **c) Use it.** `python app.py` uses the new model right away. The conversation app (`start.py`) copies the
 new model into `web/` by itself the next time it starts.
