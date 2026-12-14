@@ -29,6 +29,23 @@ HAND_CONNECTIONS = [
 ]
 
 
+HAND_MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/hand_landmarker/"
+                  "hand_landmarker/float16/1/hand_landmarker.task")
+
+
+def ensure_hand_model():
+    """Download the MediaPipe hand model (7.8 MB) into models/ if it is missing."""
+    if HAND_MODEL.exists():
+        return
+    import urllib.request
+    print("Downloading the MediaPipe hand model (7.8 MB)...")
+    HAND_MODEL.parent.mkdir(parents=True, exist_ok=True)
+    tmp = HAND_MODEL.with_suffix(".part")
+    with urllib.request.urlopen(HAND_MODEL_URL, timeout=120) as r, open(tmp, "wb") as f:
+        f.write(r.read())
+    tmp.replace(HAND_MODEL)
+
+
 def create_landmarker(video_mode=False):
     """Load MediaPipe Hand Landmarker (finds 21 points on one hand).
 
@@ -38,8 +55,11 @@ def create_landmarker(video_mode=False):
     points are a bit different from BdSL47's.
     """
     if not HAND_MODEL.exists():
-        sys.exit(f"Model file not found: {HAND_MODEL}\n"
-                 "Download hand_landmarker.task into the models/ folder (README, step 0.4).")
+        try:
+            ensure_hand_model()
+        except OSError as err:
+            sys.exit(f"Model file not found: {HAND_MODEL} (download failed: {err})\n"
+                     "Download hand_landmarker.task into the models/ folder (README, step 0.4).")
     # Pass the model as bytes, not as a path: MediaPipe cannot open paths with
     # non-English characters on Windows (this project folder has "—" in its name).
     options = vision.HandLandmarkerOptions(

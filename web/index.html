@@ -1,144 +1,261 @@
 <!doctype html>
-<html lang="en">
+<html lang="bn">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BdSL Sign Detector</title>
+<title>BdSL Conversation</title>
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6a66; --line: #e3e1db;
-    --accent: #0f7b5f; --accent-ink: #ffffff; --warn: #b4441e; --bar: #e9e7e1;
+    --bg: #f5f4f0; --panel: #ffffff; --ink: #1c1c1a; --muted: #6a6964; --line: #e2e0d9;
+    --accent: #0f7b5f; --accent-ink: #ffffff; --accent-soft: #dff1ea; --them: #eef0f6; --them-ink: #1c2236;
+    --warn: #b4441e; --bar: #ebe9e3; --focus: #0f7b5f; --text-scale: 1;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-      --bg: #151514; --panel: #1f1f1d; --ink: #f1f0ec; --muted: #a3a29c; --line: #33322f;
-      --accent: #3fbf95; --accent-ink: #0d1f19; --warn: #f08a62; --bar: #2c2b28;
+      --bg: #141413; --panel: #1e1e1c; --ink: #f1f0ec; --muted: #a3a29c; --line: #34332f;
+      --accent: #3fbf95; --accent-ink: #0b1d17; --accent-soft: #173a2f; --them: #262a36; --them-ink: #e8ecf7;
+      --warn: #f08a62; --bar: #2c2b28; --focus: #3fbf95;
     }
   }
   :root[data-theme="dark"] {
-    --bg: #151514; --panel: #1f1f1d; --ink: #f1f0ec; --muted: #a3a29c; --line: #33322f;
-    --accent: #3fbf95; --accent-ink: #0d1f19; --warn: #f08a62; --bar: #2c2b28;
+    --bg: #141413; --panel: #1e1e1c; --ink: #f1f0ec; --muted: #a3a29c; --line: #34332f;
+    --accent: #3fbf95; --accent-ink: #0b1d17; --accent-soft: #173a2f; --them: #262a36; --them-ink: #e8ecf7;
+    --warn: #f08a62; --bar: #2c2b28; --focus: #3fbf95;
   }
   * { box-sizing: border-box; }
   body {
     margin: 0; background: var(--bg); color: var(--ink);
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Bengali", sans-serif;
+    font-family: "Noto Sans Bengali", system-ui, -apple-system, "Segoe UI", "Nirmala UI", sans-serif;
+    font-size: calc(16px * var(--text-scale));
   }
-  .bn { font-family: "Noto Sans Bengali", "Nirmala UI", sans-serif; }
-  header { max-width: 1100px; margin: 0 auto; padding: 20px 16px 8px; }
-  header h1 { margin: 0; font-size: 1.4rem; }
-  header p { margin: 4px 0 0; color: var(--muted); font-size: .95rem; }
+  header { max-width: 1240px; margin: 0 auto; padding: 16px 16px 4px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 1.35rem; flex: 1 1 auto; }
+  header p { margin: 2px 0 0; color: var(--muted); font-size: .9rem; }
   main {
-    max-width: 1100px; margin: 0 auto; padding: 8px 16px 32px;
-    display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px;
+    max-width: 1240px; margin: 0 auto; padding: 8px 16px 24px;
+    display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start;
   }
-  @media (max-width: 760px) { main { grid-template-columns: minmax(0, 1fr); } }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
-  .stage { position: relative; aspect-ratio: 4 / 3; background: #000; border-radius: 10px; overflow: hidden; }
-  .stage video, .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-  .stage video { transform: scaleX(-1); }   /* mirror view, like a selfie */
-  .overlay-msg {
-    position: absolute; inset: 0; display: grid; place-items: center; text-align: center;
-    color: #fff; background: rgba(0,0,0,.55); padding: 16px; font-size: 1rem;
-  }
-  .overlay-msg[hidden] { display: none; }
+  @media (max-width: 880px) { main { grid-template-columns: minmax(0, 1fr); } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+  .stack > * + * { margin-top: 16px; }
+  h2 { font-size: 1rem; margin: 0 0 8px; }
   button {
     font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--ink);
-    border-radius: 8px; padding: 8px 12px; cursor: pointer;
+    border-radius: 10px; padding: 8px 12px; cursor: pointer; min-height: 40px;
   }
-  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .sign-box { text-align: center; }
-  .sign-box .letter { font-size: 5rem; line-height: 1.2; min-height: 6rem; }
-  .sign-box .conf { color: var(--muted); font-size: .9rem; min-height: 1.2em; }
-  .progress { height: 10px; background: var(--bar); border-radius: 5px; overflow: hidden; margin: 10px 0 4px; }
-  .progress > div { height: 100%; width: 0; background: var(--accent); transition: width .05s linear; }
-  .top3 { list-style: none; margin: 10px 0 0; padding: 0; font-size: .9rem; }
-  .top3 li { display: flex; justify-content: space-between; padding: 3px 0; border-top: 1px solid var(--line); }
-  .top3 li span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; }
-  .typed {
-    margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+  button:hover { border-color: var(--muted); }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  button.on { background: var(--accent-soft); border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  input[type=text] {
+    font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+    border-radius: 10px; padding: 8px 10px; min-height: 40px; min-width: 0;
   }
-  .typed output {
-    flex: 1 1 260px; min-height: 3.2rem; font-size: 2rem; padding: 4px 12px; border-radius: 8px;
+
+  /* camera */
+  .stage { position: relative; aspect-ratio: 4 / 3; background: #000; border-radius: 10px; overflow: hidden; }
+  .stage video, .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .stage video { transform: scaleX(-1); }
+  .sign-pill {
+    position: absolute; left: 10px; top: 10px; background: rgba(0,0,0,.62); color: #fff;
+    border-radius: 12px; padding: 4px 14px 8px; min-width: 88px; text-align: center;
+  }
+  .sign-pill .big { font-size: 2.6rem; line-height: 1.25; font-weight: 600; }
+  .sign-pill .small { font-size: .75rem; opacity: .85; }
+  .hold { position: absolute; left: 0; right: 0; bottom: 0; height: 10px; background: rgba(0,0,0,.35); }
+  .hold > div { height: 100%; width: 0; background: #3fd59f; }
+  .rec-banner {
+    position: absolute; left: 50%; top: 10px; transform: translateX(-50%); background: #c2321f; color: #fff;
+    padding: 6px 14px; border-radius: 999px; font-weight: 600;
+  }
+  .overlay-msg {
+    position: absolute; inset: 0; display: grid; place-items: center; text-align: center;
+    color: #fff; background: rgba(0,0,0,.6); padding: 16px;
+  }
+  [hidden] { display: none !important; }
+
+  /* composer */
+  .composer { margin-top: 12px; }
+  .message {
+    min-height: 3.4em; font-size: 1.9rem; line-height: 1.5; padding: 6px 12px; border-radius: 10px;
     background: var(--bar); overflow-wrap: anywhere;
   }
+  .message .preview { color: var(--accent); text-decoration: underline; text-underline-offset: 6px; }
+  .message .placeholder { color: var(--muted); font-size: 1rem; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; min-height: 40px; }
+  .chip { border-radius: 999px; padding: 6px 14px; }
+  .chip kbd { font-family: system-ui, sans-serif; font-size: .75rem; color: var(--muted); margin-right: 6px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .actions .primary { margin-left: auto; padding-inline: 22px; }
+  .hint { color: var(--muted); font-size: .85rem; margin-top: 8px; }
+  .status { font-size: .85rem; color: var(--muted); margin-top: 6px; min-height: 1.2em; }
+  .status.err { color: var(--warn); }
+
+  /* conversation */
+  .conv-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .conv-head h2 { margin: 0; flex: 1; }
+  .log { height: 420px; overflow-y: auto; padding: 8px 2px; display: flex; flex-direction: column; gap: 10px; }
+  @media (max-width: 880px) { .log { height: 320px; } }
+  .empty { color: var(--muted); text-align: center; margin: auto; font-size: .95rem; padding: 0 12px; }
+  .bubble { max-width: 88%; padding: 8px 12px; border-radius: 14px; overflow-wrap: anywhere; }
+  .bubble .who { font-size: .72rem; color: var(--muted); margin-bottom: 2px; display: flex; gap: 8px; align-items: center; }
+  .bubble .who button { min-height: 28px; padding: 0 8px; border-radius: 8px; font-size: .8rem; }
+  .bubble.me { align-self: flex-end; background: var(--accent-soft); font-size: 1.25rem; }
+  .bubble.them { align-self: flex-start; background: var(--them); color: var(--them-ink); font-size: 1.7rem; }
+  .bubble.interim { opacity: .6; font-style: italic; }
+  .reply { display: flex; gap: 8px; margin-top: 8px; }
+  .reply input { flex: 1; }
+  .phrase-groups { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  .phrase-groups button { min-height: 34px; padding: 4px 12px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+  .row input[type=text] { flex: 1 1 180px; }
+  .signs-list { list-style: none; padding: 0; margin: 8px 0 0; }
+  .signs-list li { display: flex; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+  .signs-list li span.t { flex: 1; font-size: 1.15rem; }
+  .signs-list li span.n { color: var(--muted); font-size: .8rem; }
+  details > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
   .settings label { display: block; font-size: .9rem; margin-top: 10px; color: var(--muted); }
   .settings input[type=range] { width: 100%; }
-  .status { font-size: .85rem; color: var(--muted); margin-top: 8px; min-height: 1.2em; }
-  .status.err { color: var(--warn); }
-  details { margin-top: 16px; }
-  summary { cursor: pointer; font-weight: 600; }
-  .chart { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; margin-top: 10px; }
+  .settings select { font: inherit; padding: 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); max-width: 100%; }
+  .chart { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; margin-top: 10px; }
   .chart figure { margin: 0; text-align: center; font-size: .85rem; }
   .chart img { width: 100%; border-radius: 6px; display: block; }
-  .chart figcaption { margin-top: 2px; }
-  footer { max-width: 1100px; margin: 0 auto; padding: 0 16px 24px; color: var(--muted); font-size: .8rem; }
+  .help { color: var(--muted); font-size: .92rem; line-height: 1.55; }
+  .help b { color: var(--ink); }
+  footer { max-width: 1240px; margin: 0 auto; padding: 0 16px 24px; color: var(--muted); font-size: .8rem; }
   footer a { color: inherit; }
 </style>
 </head>
 <body>
 <header>
-  <h1>Bangla Sign Language Detector</h1>
-  <p>Show a BdSL letter or digit sign to your webcam. Hold it still to type it. Everything runs in your browser; no video leaves your computer.</p>
+  <div style="flex:1 1 320px">
+    <h1>ইশারা থেকে কথা · BdSL Conversation</h1>
+    <p>Sign letters and digits to your webcam. The app guesses the word, and you send it. The other person can speak or type back.</p>
+  </div>
+  <button id="btn-help" aria-expanded="false">How to use</button>
 </header>
 
 <main>
-  <section>
+  <section class="stack">
     <div class="card">
       <div class="stage">
         <video id="video" playsinline muted></video>
         <canvas id="canvas"></canvas>
+        <div class="sign-pill" id="pill" hidden><div class="big" id="pill-sign"></div><div class="small" id="pill-conf"></div></div>
+        <div class="rec-banner" id="rec-banner" hidden></div>
+        <div class="hold"><div id="hold"></div></div>
         <div class="overlay-msg" id="overlay">
           <div>
-            <p id="overlay-text">The detector needs your webcam.</p>
+            <p id="overlay-text">The app needs your webcam. Video stays on this computer.</p>
             <button class="primary" id="start">Start camera</button>
           </div>
         </div>
       </div>
-      <div class="typed">
-        <output id="typed" class="bn" aria-live="polite"></output>
-        <button id="btn-space" title="Space key">Space</button>
-        <button id="btn-back" title="Backspace key">⌫</button>
-        <button id="btn-clear" title="C key">Clear</button>
-        <button id="btn-copy">Copy</button>
-        <button id="btn-speak">Speak</button>
+
+      <div class="composer">
+        <div class="message" id="message" aria-live="polite"></div>
+        <div class="chips" id="suggestions" aria-label="word suggestions"></div>
+        <div class="actions">
+          <button id="btn-next" title="Space">␣ Next word</button>
+          <button id="btn-undo" title="Backspace">⌫ Undo</button>
+          <button id="btn-clear" title="Esc">✕ Clear</button>
+          <button id="btn-speak-msg" title="Speak the message">🔊</button>
+          <button class="primary" id="btn-send" title="Enter">Send ➤</button>
+        </div>
+        <div class="hint">Hold a sign ~1 s to add it · drop your hand to finish the word · tap a suggestion to pick it ·
+          keys: <b>Space</b> next word, <b>Enter</b> send, <b>Backspace</b> undo, <b>1–5</b> pick</div>
+        <div class="status" id="status">Loading…</div>
       </div>
-      <div class="status" id="status">Loading…</div>
     </div>
 
-    <details>
-      <summary>Learn the signs (47 signs from the BdSL47 dataset)</summary>
+    <div class="card help" id="help" hidden>
+      <h2>How to use</h2>
+      <p><b>1. Spell a word.</b> Show a letter sign and hold it still for about a second. The green bar fills and the letter is added.
+        Vowel signs inside words (কার) are spelled with the vowel's sign: আমি = আ + ম + ই. Signs shared by several letters (শ/ষ/স) are fine; the dictionary picks the right word.</p>
+      <p><b>2. Finish the word.</b> Drop your hand for a moment, press Space, or tap a suggestion. The underlined word is what will be used.</p>
+      <p><b>3. Send.</b> Press Send (or Enter). Turn on <b>Auto-speak</b> to have it read aloud to the other person.</p>
+      <p><b>4. The other person answers</b> by pressing <b>🎤 Listen</b> and speaking Bangla, or by typing. Their words appear big on the left.</p>
+      <p><b>Faster:</b> use the ready-made phrases, or teach the app your own sign for a whole word (“My signs”).</p>
+      <p><b>Limits:</b> it reads finger-spelled letters and digits plus your taught signs, not moving sign-language sentences.
+        On a new person it is right about 7 times out of 10. Good light and a plain background help a lot.</p>
+    </div>
+  </section>
+
+  <section class="stack">
+    <div class="card">
+      <div class="conv-head">
+        <h2>Conversation</h2>
+        <button id="btn-autospeak" aria-pressed="false" title="Read my messages aloud when I send them">🔊 Auto-speak</button>
+        <button id="btn-clear-chat">Clear</button>
+      </div>
+      <div class="log" id="log" aria-live="polite"></div>
+      <div class="reply">
+        <button id="btn-listen" aria-pressed="false" title="The other person speaks; words appear here">🎤 Listen</button>
+        <input type="text" id="reply" placeholder="Other person can type here…" aria-label="Reply from the other person">
+        <button id="btn-reply">Send</button>
+      </div>
+      <div class="status" id="listen-status"></div>
+    </div>
+
+    <div class="card">
+      <h2>Quick phrases</h2>
+      <div class="phrase-groups" id="phrase-groups"></div>
+      <div class="chips" id="phrases"></div>
+      <div class="row">
+        <input type="text" id="new-phrase" placeholder="Add your own phrase…" aria-label="New phrase">
+        <button id="btn-add-phrase">Add</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>My signs: teach a whole word</h2>
+      <p class="help" style="margin:0">Pick a hand shape for a word you use a lot (e.g. ধন্যবাদ). Write the word, press Record, and hold the
+        shape still for 2 seconds. Record it 2–3 times in slightly different positions.</p>
+      <div class="row">
+        <input type="text" id="teach-text" placeholder="Word or phrase, e.g. ধন্যবাদ" aria-label="Word for the new sign">
+        <button class="primary" id="btn-teach">Record</button>
+      </div>
+      <ul class="signs-list" id="signs-list"></ul>
+      <label class="help" for="sensitivity" style="display:block;margin-top:8px">Match strictness: <b id="sensitivity-val"></b></label>
+      <input type="range" id="sensitivity" min="2" max="9" step="0.5" value="5" style="width:100%">
+    </div>
+
+    <details class="card settings">
+      <summary>Settings</summary>
+      <label for="min-conf">Minimum confidence: <b id="min-conf-val"></b></label>
+      <input type="range" id="min-conf" min="0.2" max="0.95" step="0.05" value="0.6">
+      <label for="hold-time">Hold time to add a sign: <b id="hold-time-val"></b></label>
+      <input type="range" id="hold-time" min="0.4" max="2.5" step="0.1" value="1.0">
+      <label for="word-after">Finish the word when the hand is gone for: <b id="word-after-val"></b></label>
+      <input type="range" id="word-after" min="0" max="4" step="0.2" value="1.2">
+      <label for="send-after">Send when the hand is gone for: <b id="send-after-val"></b></label>
+      <input type="range" id="send-after" min="0" max="10" step="0.5" value="0">
+      <label for="text-size">Text size</label>
+      <select id="text-size"><option value="1">Normal</option><option value="1.15">Large</option><option value="1.3">Extra large</option></select>
+      <label for="voice">Voice for speaking</label>
+      <select id="voice"></select>
+      <label for="listen-lang">Listening language</label>
+      <select id="listen-lang"><option value="bn-BD">বাংলা (Bangladesh)</option><option value="bn-IN">বাংলা (India)</option><option value="en-US">English</option></select>
+      <label><input type="checkbox" id="digits-only"> Digits only (০–৯), for typing numbers</label>
+      <label><input type="checkbox" id="tracking"> Faster tracking (for slow computers, a bit less accurate)</label>
+    </details>
+
+    <details class="card">
+      <summary>Learn the signs (47 BdSL47 signs)</summary>
       <div class="chart" id="chart"></div>
     </details>
   </section>
-
-  <aside>
-    <div class="card sign-box">
-      <div class="letter bn" id="letter">–</div>
-      <div class="conf" id="conf">no hand</div>
-      <div class="progress" aria-label="hold progress"><div id="hold"></div></div>
-      <ul class="top3" id="top3"></ul>
-    </div>
-    <div class="card settings" style="margin-top:16px">
-      <label for="min-conf">Minimum confidence: <b id="min-conf-val"></b></label>
-      <input type="range" id="min-conf" min="0.2" max="0.95" step="0.05" value="0.6">
-      <label for="hold-time">Hold time to type: <b id="hold-time-val"></b></label>
-      <input type="range" id="hold-time" min="0.4" max="2.5" step="0.1" value="1.0">
-      <label><input type="checkbox" id="digits-only"> Digits only (০–৯)</label>
-      <label><input type="checkbox" id="tracking"> Faster tracking (for slow computers)</label>
-    </div>
-  </aside>
 </main>
 
 <footer>
-  Hand points: MediaPipe Hand Landmarker. Classifier: a small neural network trained in Python on the
-  <a href="https://doi.org/10.17632/pbb3w3f92y.3">BdSL47 dataset</a> (Rayeed et al., CC BY 4.0) and exported to JSON.
-  Sign photos: BdSL47 paper, Table 2.
+  Hand points: MediaPipe Hand Landmarker. Signs: a small neural network trained on the
+  <a href="https://doi.org/10.17632/pbb3w3f92y.3">BdSL47 dataset</a> (Rayeed et al., CC BY 4.0); sign photos from the BdSL47 paper.
+  Words: FrequencyWords (OpenSubtitles). Listening and some voices use your browser's online speech service.
 </footer>
 
 <script type="module" src="main.js"></script>

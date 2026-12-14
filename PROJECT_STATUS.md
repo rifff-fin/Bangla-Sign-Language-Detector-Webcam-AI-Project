@@ -7,6 +7,10 @@ _Last updated: 2026-12-14. Built and tested step by step from [README.md](README
 **The build is done.** Every step in the README that a computer can do is built and tested. A
 trained model for all 47 signs is already in `models/`, so `python app.py` works now.
 
+**For conversations, double-click `start.bat`** (or run `python start.py`). It opens the conversation app
+in your browser. You sign letters, the app guesses the whole word, you send it, and the other person
+speaks or types back. You can also teach it your own one-hand sign for a whole word. Details: [Conversation mode](#conversation-mode-added-after-your-request-not-good-for-full-conversation).
+
 **One thing only you can do:** record **your own hand** with the webcam (Step 2), then train again.
 The current model learned from the people in the BdSL47 dataset. On a new person it is right
 about **68–72%** of the time. Recording yourself is the README's main path, and it should make the
@@ -19,10 +23,10 @@ app much more accurate for your hand.
 | Step | What | Status | How it was checked |
 |---|---|---|---|
 | 0 | Setup: `.venv` (Python 3.12), packages, hand model, Bangla font, `labels.json`, `.gitignore` | ✅ Done | `mediapipe 1.4.0` imports; model + font files present |
-| 1 | `hand_utils.py` (hand points, features, drawing, Bangla text) | ✅ Done | 9 tests, incl. real hand detection on 47 sign photos |
+| 1 | `hand_utils.py` (hand points, features, drawing, Bangla text) | ✅ Done | 8 tests, incl. real hand detection on 47 sign photos |
 | 2 | `collect_data.py` (record your signs) | ✅ Code done · ⏳ **your recording not done** | 3 tests with a fake webcam; your real webcam opens (640×480) |
-| 3 | `train.py` (train + honest test) | ✅ Done | 7 tests; real training run below |
-| 4 | `app.py` (live detector + word builder) | ✅ Done | 9 tests, incl. a full run with a fake webcam that types "১" |
+| 3 | `train.py` (train + honest test) | ✅ Done | 6 tests; real training run below |
+| 4 | `app.py` (live detector + word builder) | ✅ Done | 8 tests, incl. a full run with a fake webcam that types "১" |
 | 5 | `prepare_bdsl47.py` (BdSL47 dataset) | ✅ Done | 47,000 samples, all 47 signs, 20 signer folders |
 | 6 | All 37 letters in `labels.json` | ✅ Done | Order checked against Table 2 of the BdSL47 paper |
 | 7 | Level 4 → **web version** (`web/`) | ✅ Done | JS gives the same numbers as Python (Node test); page tested in Chrome with a fake camera |
@@ -34,16 +38,38 @@ app much more accurate for your hand.
 | Level 3 — 37 letters + BdSL47 | ✅ Done |
 | Level 4 — web version | ✅ Done |
 
-Tests: **31 passed** — run `.\.venv\Scripts\python.exe -m pytest tests`
+Tests: **34 passed** — run `.\.venv\Scripts\python.exe -m pytest tests`
 
 ### Conversation mode (added after your request: "not good for full conversation")
 
 | Part | Status |
 |---|---|
 | Word prediction (like T9): letters you sign → real Bangla words with correct কার (`words.py`, `web/words.js`, 30,000 words) | ✅ Done, 4 tests (Python = JS) |
-| Conversation screen in the web app (chat, phrases, Speak, Listen) | ⏳ In progress |
-| Teach your own word signs | ⏳ In progress |
-| One-command start (`python start.py`) | ⏳ In progress |
+| Conversation screen in the web app: your message, word suggestions, chat, Send, Speak, Listen, quick phrases | ✅ Done, tested in Chrome |
+| Teach your own word signs ("My signs") | ✅ Done, tested in Chrome |
+| One-command start (`start.bat` / `python start.py`) | ✅ Done, tested |
+
+**What was tested in Chrome** (fake camera that shows the sign photos, real page, real models):
+spelled আ + ম + ই → the message box shows **আমি** (suggestions: আমি, আমিও, আমিই…) → lowered the hand →
+word finished → tapped the phrase **ধন্যবাদ** → Enter → chat bubble "আমি ধন্যবাদ" → the other person typed
+"আমিও ভালো আছি" → their bubble appeared. Then taught a sign for **হ্যালো** (79 examples in 2 s); showing
+that hand shape typed "হ্যালো". No console errors. The phone-size layout (390 px wide) has no sideways scrolling.
+
+How it works:
+
+- **Word guessing.** Many letters share one sign (ব/ভ, শ/ষ/স…), and vowel signs (ই, উ…) must become কার
+  (ি, ু…) inside a word. The app keeps the signs of the current word and looks them up in 30,000 common
+  Bangla words, most common first. ব + আ + ল + ও → **ভালো**. If no word fits, it shows the letters as signed.
+- **Finishing a word.** Lower your hand for about 1 second, or press **Space** / "Next word", or tap a suggestion
+  (keys **1–5**). Optional: send automatically when the hand is down for a few seconds (Settings).
+- **Speak / Listen.** "Speak" reads your message aloud. "Listen" types what the other person says
+  (Bangla speech-to-text, needs Chrome or Edge and internet). They can also type in the box.
+- **Quick phrases** (greetings, questions, answers, needs) are one tap. You can add your own.
+- **My signs.** Write a word, press Record, hold any one-hand shape still for 2 s. The app compares the live hand
+  with your examples. On the BdSL47 data the default strictness (5) catches ~72% of the frames of the taught
+  shape and wrongly matches under 1% of other signs. After recording, lower your hand once before using the new sign.
+- The camera picture stays on your computer. Only Listen (and some voices) use the browser's online speech service.
+- Settings, chat, phrases and your signs are kept in the browser (this computer only).
 
 ---
 
@@ -115,10 +141,14 @@ python collect_data.py --label 38 --samples 100 --session s2     # 2nd sitting =
 python train.py                    # your data + BdSL47 for the signs you recorded
 python train.py --all-signs        # ...or keep all 47 BdSL47 signs too
 
-# web version
-python export_web.py
-python -m http.server 8000 --directory web      # then open http://localhost:8000
+# conversation app (web) — trains/exports if needed, then opens the browser
+python start.py                    # or double-click start.bat
+python start.py --no-browser --port 8000
 ```
+
+In the app: **Start camera** → hold a sign ~1 s to add it → lower your hand to finish the word →
+**Send** (or Enter). Keys: Space = next word, Enter = send, Backspace = undo, Esc = clear, 1–5 = pick a suggestion.
+
 
 ---
 
@@ -131,7 +161,11 @@ python -m http.server 8000 --directory web      # then open http://localhost:800
 - ⏳ **Demo video** (README "Demo + CV tips") — needs you.
 - In the **OpenCV window**, joined letters still look broken (e.g. `ক্ষ` shows as `ক্‌ষ`). Pillow on Windows
   has no Bangla text shaping. Typed signs are single letters, so typing is fine. The **web version shows them correctly**.
-- **Speak** in the web version works only if your browser/OS has a Bangla voice installed.
+- **Speak** needs a Bangla voice. Microsoft Edge has one built in; in Chrome it depends on your system.
+  Without one, the browser may read with a wrong voice. **Listen** needs Chrome or Edge and internet.
+- **This is not full sign-language translation.** Real BdSL uses moving two-hand signs, face and body. This app
+  reads one-hand still signs (letters, digits and the word signs you teach it) and guesses words from letters.
+  Full sentence-level BdSL recognition needs a large video dataset and is research work.
 - Signs that look alike get confused (the paper mentions ৬ vs দ). Use `--digits-only` when typing numbers.
 
 ## Files
@@ -145,12 +179,13 @@ python -m http.server 8000 --directory web      # then open http://localhost:800
 | `app.py` | live detector + word builder |
 | `check_photos.py` | quick pipeline check on 47 example photos |
 | `export_web.py` | model → `web/model.json` for the browser |
-| `web/` | browser version (`index.html`, `main.js`, `bdsl.js`) |
+| `start.py`, `start.bat` | one-command start: prepare model if needed, serve `web/`, open the browser |
+| `web/` | conversation app: `index.html`, `main.js` (page), `bdsl.js` (model), `composer.js` (message + timers), `custom.js` (your signs), `phrases.js`, `words.js` |
 | `labels.json` | sign id → Bangla letter(s), all 47 |
 | `assets/signs/` | example photo of every sign (BdSL47 paper, Table 2, CC BY 4.0) |
 | `docs/sign_chart_*.png` | the full sign chart pages from the paper |
 | `words.py`, `web/words.js`, `assets/words_bn.txt` | word prediction (30,000 Bangla words from film subtitles, FrequencyWords, MIT) |
-| `tests/` | 31 automated tests (fake webcam, Node check of the web code) |
+| `tests/` | 34 automated tests (fake webcam, Node checks of the web code) |
 
 **Dataset citation:** Rayeed, S.M., Tuba, S.T., Mahmud, H., et al. (2023). *BdSL47: A complete depth-based Bangla sign
 alphabet and digit dataset.* Data in Brief 51, 109799. Data: Mendeley Data, doi: 10.17632/pbb3w3f92y.3 (CC BY 4.0).

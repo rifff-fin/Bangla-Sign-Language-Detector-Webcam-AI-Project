@@ -1,4 +1,5 @@
 """Step 7 (web version): export the trained network so the browser can run it.
+(Easiest: just run `python start.py`, which does this for you and opens the app.)
 
 Run after:  python train.py            (the default model is the small neural network)
 Then:       python export_web.py
@@ -87,6 +88,9 @@ def main(argv=None):
                                     encoding="utf-8")
     if hu.HAND_MODEL.exists():
         shutil.copyfile(hu.HAND_MODEL, out / "hand_landmarker.task")
+    words_file = hu.ROOT / "assets" / "words_bn.txt"
+    if words_file.exists():
+        shutil.copyfile(words_file, out / "words_bn.txt")   # dictionary for word prediction
     make_thumbnails(out / "signs", data["classes"])
     size_kb = (out / "model.json").stat().st_size / 1024
     print(f"Exported {len(data['classes'])} signs, {data['n_inputs']} inputs -> {out / 'model.json'} "

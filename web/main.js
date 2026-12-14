@@ -1,7 +1,12 @@
-// Web version of app.py: webcam -> MediaPipe hand points -> same features -> exported MLP.
+// BdSL conversation app: webcam -> MediaPipe hand points -> sign model (same as app.py)
+// -> word prediction -> messages. The other person answers by voice (speech-to-text) or typing.
 import { FilesetResolver, HandLandmarker } from
   "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/vision_bundle.mjs";
-import { Classifier, SignSmoother, WordBuilder, toFeatures, typedText } from "./bdsl.js";
+import { Classifier, SignSmoother, toFeatures } from "./bdsl.js";
+import { WordPredictor } from "./words.js";
+import { Composer, HoldTrigger, NoHandTimer } from "./composer.js";
+import { CustomSigns } from "./custom.js";
+import { DEFAULT_PHRASES } from "./phrases.js";
 
 const WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/wasm";
 const HAND_MODELS = [
@@ -11,26 +16,51 @@ const HAND_MODELS = [
 const CONNECTIONS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],
   [9,13],[13,14],[14,15],[15,16],[13,17],[0,17],[17,18],[18,19],[19,20]];
 const DIGITS = new Set([37, 38, 39, 40, 41, 42, 43, 44, 45, 46]);
+const TEACH_COUNTDOWN = 3, TEACH_SECONDS = 2;
 
+// ---------- small helpers ----------
 const $ = (id) => document.getElementById(id);
-const video = $("video"), canvas = $("canvas"), ctx = canvas.getContext("2d");
-const ui = {
-  letter: $("letter"), conf: $("conf"), hold: $("hold"), top3: $("top3"), typed: $("typed"),
-  status: $("status"), overlay: $("overlay"), overlayText: $("overlay-text"),
-  minConf: $("min-conf"), holdTime: $("hold-time"), digitsOnly: $("digits-only"), tracking: $("tracking"),
+const store = {   // per-browser memory; the app works without it (private windows etc.)
+  get(key, fallback) {
+    try { const v = localStorage.getItem(`bdsl.${key}`); return v === null ? fallback : JSON.parse(v); }
+    catch { return fallback; }
+  },
+  set(key, value) { try { localStorage.setItem(`bdsl.${key}`, JSON.stringify(value)); } catch { /* ignore */ } },
 };
+const el = (tag, props = {}, ...children) => {
+  const n = document.createElement(tag);
+  Object.assign(n, props);
+  n.append(...children);
+  return n;
+};
+const fmtTime = (t) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
-let landmarker = null, classifier = null, labels = {};
-const smoother = new SignSmoother({ window: 10, minVotes: 7, minConf: 0.6 });
-const words = new WordBuilder({ hold: 1.0 });
+const video = $("video"), canvas = $("canvas"), ctx = canvas.getContext("2d");
+const mirrored = document.createElement("canvas"), mctx = mirrored.getContext("2d");
+
+// ---------- settings ----------
+const DEFAULTS = { minConf: 0.6, hold: 1.0, wordAfter: 1.2, sendAfter: 0, textSize: "1", voiceURI: "",
+  listenLang: "bn-BD", digitsOnly: false, tracking: false, autoSpeak: false, sensitivity: 5, phraseGroup: 0 };
+const settings = { ...DEFAULTS, ...store.get("settings", {}) };
+const saveSettings = () => store.set("settings", settings);
+
+// ---------- state ----------
+let landmarker = null, classifier = null, labels = {}, predictor = null, composer = null, customs = null;
+let cameraOn = false, recording = null;
+// After recording a sign, wait until the hand is lowered so the new sign is not typed at once.
+let waitHandDown = false;
+let chat = store.get("chat", []);
+let myPhrases = store.get("myPhrases", []);
+const smoother = new SignSmoother({ window: 10, minVotes: 7, minConf: settings.minConf });
+const trigger = new HoldTrigger(settings.hold);
+const noHand = new NoHandTimer();
 
 function setStatus(text, isError = false) {
-  ui.status.textContent = text;
-  ui.status.classList.toggle("err", isError);
+  $("status").textContent = text;
+  $("status").classList.toggle("err", isError);
 }
 
-// "IMAGE" = find the hand fresh in every frame, like the BdSL47 data was made (more accurate).
-// "VIDEO" = follow the hand between frames (faster). Same choice as app.py --tracking.
+// ---------- loading ----------
 async function createLandmarker(runningMode) {
   const fileset = await FilesetResolver.forVisionTasks(WASM);
   let lastError;
@@ -38,8 +68,7 @@ async function createLandmarker(runningMode) {
     for (const delegate of ["GPU", "CPU"]) {
       try {
         return await HandLandmarker.createFromOptions(fileset, {
-          baseOptions: { modelAssetPath: path, delegate },
-          runningMode, numHands: 1,
+          baseOptions: { modelAssetPath: path, delegate }, runningMode, numHands: 1,
           minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5,
         });
       } catch (err) { lastError = err; }
@@ -48,34 +77,41 @@ async function createLandmarker(runningMode) {
   throw lastError;
 }
 
-async function load() {
+// The first detection is slow (the hand models start up), so do it once while loading
+// with a sign photo. Then the camera reacts right away when it is switched on.
+async function warmUp(lm) {
   try {
-    setStatus("Loading sign model…");
-    const data = await (await fetch("model.json")).json();
-    classifier = new Classifier(data);
-    labels = data.labels;
-    buildChart(data);
-    setStatus("Loading MediaPipe hand model…");
-    landmarker = await createLandmarker(ui.tracking.checked ? "VIDEO" : "IMAGE");
-    setStatus(`Ready. Model knows ${data.classes.length} signs. Press "Start camera".`);
-  } catch (err) {
-    setStatus(`Could not load: ${err.message}. Serve this folder over http (see README).`, true);
-  }
+    const img = new Image();
+    img.src = "signs/sign_01.jpg";
+    await img.decode();
+    const c = document.createElement("canvas");
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    c.getContext("2d").drawImage(img, 0, 0);
+    if (settings.tracking) lm.detectForVideo(c, performance.now()); else lm.detect(c);
+  } catch { /* warming up is only a speed-up */ }
 }
 
-function buildChart(data) {
-  const chart = $("chart");
-  for (const c of data.classes) {
-    const fig = document.createElement("figure");
-    const img = document.createElement("img");
-    img.src = `signs/sign_${String(c).padStart(2, "0")}.jpg`;
-    img.alt = `Sign ${c}`;
-    img.loading = "lazy";
-    const cap = document.createElement("figcaption");
-    cap.className = "bn";
-    cap.textContent = `${c} · ${data.labels[c]}`;
-    fig.append(img, cap);
-    chart.append(fig);
+async function load() {
+  try {
+    setStatus("Loading sign model and dictionary…");
+    const [modelRes, wordsRes] = await Promise.all([fetch("model.json"), fetch("words_bn.txt")]);
+    if (!modelRes.ok) throw new Error("model.json not found (run: python export_web.py)");
+    const data = await modelRes.json();
+    classifier = new Classifier(data);
+    labels = data.labels;
+    predictor = new WordPredictor(wordsRes.ok ? await wordsRes.text() : "");
+    composer = new Composer(predictor, labels);
+    customs = new CustomSigns(data.scaler, store.get("customSigns", []));
+    customs.threshold = settings.sensitivity;
+    buildChart(data);
+    renderComposer(); renderChat(); renderPhrases(); renderSigns();
+    setStatus("Loading MediaPipe hand model…");
+    landmarker = await createLandmarker(settings.tracking ? "VIDEO" : "IMAGE");
+    setStatus("Starting the hand model…");
+    await warmUp(landmarker);
+    setStatus(`Ready: ${data.classes.length} signs, ${predictor.entries.length.toLocaleString()} words. Press “Start camera”.`);
+  } catch (err) {
+    setStatus(`Could not load: ${err.message}. Start the app with: python start.py`, true);
   }
 }
 
@@ -87,122 +123,433 @@ async function startCamera() {
     });
     video.srcObject = stream;
     await video.play();
-    ui.overlay.hidden = true;
-    setStatus("Camera on. Show a sign.");
+    $("overlay").hidden = true;
+    cameraOn = true;
+    setStatus("Camera on. Show a sign and hold it still.");
     requestAnimationFrame(loop);
   } catch (err) {
-    ui.overlayText.textContent = `Camera not available: ${err.message}`;
+    $("overlay-text").textContent = `Camera not available: ${err.message}`;
     setStatus("Allow camera access in the browser and try again.", true);
   }
 }
 
-// The Python app mirrors each frame BEFORE MediaPipe looks for the hand. Do exactly the same:
-// mirroring the points afterwards is NOT equal (MediaPipe's depth values differ), and the
-// model was trained on points from mirrored frames.
-const mirrored = document.createElement("canvas");
-const mctx = mirrored.getContext("2d", { willReadFrequently: false });
-
+// ---------- frame loop ----------
 let lastVideoTime = -1;
 function loop() {
   if (landmarker && video.readyState >= 2 && video.currentTime !== lastVideoTime) {
     lastVideoTime = video.currentTime;
     const w = video.videoWidth, h = video.videoHeight;
-    if (canvas.width !== w) { canvas.width = w; canvas.height = h; mirrored.width = w; mirrored.height = h; }
+    if (canvas.width !== w) { canvas.width = mirrored.width = w; canvas.height = mirrored.height = h; }
+    // Mirror BEFORE finding the hand, exactly like app.py (the model was trained that way).
     mctx.setTransform(-1, 0, 0, 1, w, 0);
     mctx.drawImage(video, 0, 0, w, h);
-    const result = ui.tracking.checked ? landmarker.detectForVideo(mirrored, performance.now())
-                                       : landmarker.detect(mirrored);
+    const result = settings.tracking ? landmarker.detectForVideo(mirrored, performance.now())
+                                     : landmarker.detect(mirrored);
     const hand = result.landmarks && result.landmarks[0];
-    const points = hand ? hand.map((p) => [p.x, p.y, p.z]) : null;
-    update(points, w, h);
+    onFrame(hand ? hand.map((p) => [p.x, p.y, p.z]) : null, w, h, performance.now() / 1000);
   }
   requestAnimationFrame(loop);
 }
 
-function update(points, w, h) {
+function onFrame(points, w, h, now) {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  let label = null, conf = 0, top = [];
-  if (points) {
-    drawHand(points, w, h);
-    const allowed = ui.digitsOnly.checked ? DIGITS : null;
-    top = classifier.top(toFeatures(points, w, h), 3, allowed);
-    [label, conf] = top[0];
-  }
-  smoother.minConf = Number(ui.minConf.value);
-  words.hold = Number(ui.holdTime.value);
-  const stable = smoother.update(label, conf);
-  const letter = stable === null ? null : labels[stable];
-  const now = performance.now() / 1000;
-  const before = words.text;
-  words.update(letter, now);
-  if (words.text !== before) renderTyped();
+  const features = points ? toFeatures(points, w, h) : null;
+  if (points) drawHand(points, w, h);
 
-  ui.letter.textContent = letter || "–";
-  ui.conf.textContent = points ? `${Math.round(conf * 100)}% sure` : "no hand";
-  ui.hold.style.width = `${Math.round(words.progress(now) * 100)}%`;
-  ui.top3.replaceChildren(...top.map(([c, p]) => {
-    const li = document.createElement("li");
-    const a = document.createElement("span"); a.className = "bn"; a.textContent = labels[c];
-    const b = document.createElement("span"); b.textContent = `${Math.round(p * 100)}%`;
-    li.append(a, b);
-    return li;
-  }));
+  if (recording) { teachStep(features, now); return; }
+  if (waitHandDown) {
+    if (points) { trigger.update(null, now); showPill(null, 0, true, "lower your hand"); $("hold").style.width = "0%"; return; }
+    waitHandDown = false;
+  }
+
+  let id = null, conf = 0;
+  if (features) {
+    const custom = settings.digitsOnly ? null : customs.match(features);
+    if (custom) {
+      id = `c${custom.index}`; conf = 1;
+    } else {
+      const [best] = classifier.top(features, 1, settings.digitsOnly ? DIGITS : null);
+      [id, conf] = best;
+    }
+  }
+  smoother.minConf = settings.minConf;
+  trigger.hold = settings.hold;
+  const stable = smoother.update(id, conf);
+  const fired = trigger.update(stable, now);
+  if (fired !== null) addSign(fired);
+
+  for (const ev of noHand.update(Boolean(points), now, { wordAfter: settings.wordAfter, sendAfter: settings.sendAfter })) {
+    if (ev === "word" && composer.commitWord()) renderComposer();
+    if (ev === "send" && composer.message()) sendMine();
+  }
+  showPill(stable, conf, Boolean(points));
+  $("hold").style.width = `${Math.round(trigger.progress(now) * 100)}%`;
+}
+
+function signText(id) {
+  if (typeof id === "string") return customs.signs[Number(id.slice(1))]?.text ?? "";
+  return labels[id] ?? "";
+}
+
+function addSign(id) {
+  if (typeof id === "string") composer.addText(signText(id));
+  else composer.addSign(id);
+  renderComposer();
+}
+
+function showPill(stable, conf, handSeen, note = "hold still") {
+  const pill = $("pill");
+  if (stable !== null) {
+    pill.hidden = false;
+    $("pill-sign").textContent = signText(stable);
+    $("pill-conf").textContent = typeof stable === "string" ? "my sign" : `${Math.round(conf * 100)}% sure`;
+  } else if (handSeen) {
+    pill.hidden = false;
+    $("pill-sign").textContent = "…";
+    $("pill-conf").textContent = note;
+  } else {
+    pill.hidden = true;
+  }
 }
 
 function drawHand(points, w, h) {
   const px = points.map(([x, y]) => [x * w, y * h]);
   ctx.lineWidth = Math.max(2, w / 300);
   ctx.strokeStyle = "#ffffff";
-  for (const [a, b] of CONNECTIONS) {
-    ctx.beginPath(); ctx.moveTo(...px[a]); ctx.lineTo(...px[b]); ctx.stroke();
-  }
-  ctx.fillStyle = "#ff8c00";
+  for (const [a, b] of CONNECTIONS) { ctx.beginPath(); ctx.moveTo(...px[a]); ctx.lineTo(...px[b]); ctx.stroke(); }
+  ctx.fillStyle = recording ? "#ff4b3a" : "#ff8c00";
   for (const [x, y] of px) { ctx.beginPath(); ctx.arc(x, y, ctx.lineWidth * 2, 0, 2 * Math.PI); ctx.fill(); }
 }
 
-function renderTyped() { ui.typed.textContent = words.text; }
-function addSpace() { words.text += " "; renderTyped(); }
-function backspace() { words.text = Array.from(words.text).slice(0, -1).join(""); renderTyped(); }
-function clearText() { words.text = ""; renderTyped(); }
+// ---------- composer ----------
+function renderComposer() {
+  const box = $("message");
+  const text = composer ? composer.text : "", preview = composer ? composer.preview() : "";
+  if (!text && !preview) {
+    box.replaceChildren(el("span", { className: "placeholder", textContent: "Your message appears here. Sign a letter to start." }));
+  } else {
+    box.replaceChildren(document.createTextNode(text), el("span", { className: "preview", textContent: preview }));
+  }
+  const sugg = composer ? composer.suggestions(5) : [];
+  $("suggestions").replaceChildren(...sugg.map((word, i) => {
+    const b = el("button", { className: "chip", title: `Key ${i + 1}` }, el("kbd", { textContent: String(i + 1) }), word);
+    b.addEventListener("click", () => pickSuggestion(i));
+    return b;
+  }));
+}
 
-function speak() {
-  const text = words.text.trim();
+function pickSuggestion(i) {
+  const word = composer.suggestions(5)[i];
+  if (word) { composer.commitWord(word); renderComposer(); }
+}
+
+function sendMine() {
+  const msg = composer.take();
+  renderComposer();
+  if (!msg) return;
+  addMessage("me", msg);
+  if (settings.autoSpeak) speak(msg);
+}
+
+// ---------- conversation ----------
+let interim = "";
+function addMessage(who, text) {
   if (!text) return;
-  const voice = speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith("bn"));
-  if (!voice) { setStatus("No Bangla voice installed in this browser/OS, so it cannot speak.", true); return; }
+  chat.push({ who, text, t: Date.now() });
+  chat = chat.slice(-200);
+  store.set("chat", chat);
+  renderChat();
+}
+
+function renderChat() {
+  const log = $("log");
+  const items = chat.map(({ who, text, t }) => {
+    const sayBtn = el("button", { textContent: "🔊", title: "Speak", ariaLabel: "Speak this message" });
+    sayBtn.addEventListener("click", () => speak(text));
+    return el("div", { className: `bubble ${who}` },
+      el("div", { className: "who" }, who === "me" ? "Me (signed)" : "Them", el("span", { textContent: fmtTime(t) }), sayBtn),
+      el("div", { textContent: text }));
+  });
+  if (interim) items.push(el("div", { className: "bubble them interim", textContent: interim }));
+  if (!items.length) {
+    items.push(el("p", { className: "empty", textContent:
+      "Messages appear here. Your signed messages on the right; the other person's spoken or typed words on the left, in big letters." }));
+  }
+  log.replaceChildren(...items);
+  log.scrollTop = log.scrollHeight;
+}
+
+function sendReply() {
+  const input = $("reply");
+  addMessage("them", input.value.trim());
+  input.value = "";
+}
+
+// ---------- speech out ----------
+function voices() { return "speechSynthesis" in window ? speechSynthesis.getVoices() : []; }
+function bestVoice() {
+  const vs = voices();
+  return vs.find((v) => v.voiceURI === settings.voiceURI)
+    || vs.find((v) => /^bn[-_]BD/i.test(v.lang)) || vs.find((v) => /^bn/i.test(v.lang)) || null;
+}
+function fillVoices() {
+  const vs = voices();
+  const bn = vs.filter((v) => /^bn/i.test(v.lang)), other = vs.filter((v) => !/^bn/i.test(v.lang));
+  const sel = $("voice");
+  sel.replaceChildren(el("option", { value: "", textContent: bn.length ? "Automatic (Bangla)" : "No Bangla voice found" }),
+    ...[...bn, ...other].map((v) => el("option", { value: v.voiceURI, textContent: `${v.name} (${v.lang})` })));
+  sel.value = vs.some((v) => v.voiceURI === settings.voiceURI) ? settings.voiceURI : "";
+}
+let pausedForSpeech = false;
+function speak(text) {
+  if (!("speechSynthesis" in window)) { setStatus("This browser cannot speak.", true); return; }
+  const v = bestVoice();
+  if (!v) {
+    setStatus("No Bangla voice found. Microsoft Edge has Bangla voices built in, or add Bangla speech in Windows Settings → Time & language → Speech.", true);
+    return;
+  }
   const u = new SpeechSynthesisUtterance(text);
-  u.voice = voice; u.lang = voice.lang;
+  u.voice = v; u.lang = v.lang;
+  // stop listening while speaking, so the app does not hear itself
+  u.onstart = () => { if (listening && rec) { pausedForSpeech = true; rec.stop(); } };
+  u.onend = u.onerror = () => { if (pausedForSpeech) { pausedForSpeech = false; startRecognition(); } };
+  speechSynthesis.cancel();
   speechSynthesis.speak(u);
 }
 
-$("start").addEventListener("click", startCamera);
-$("btn-space").addEventListener("click", addSpace);
-$("btn-back").addEventListener("click", backspace);
-$("btn-clear").addEventListener("click", clearText);
-$("btn-copy").addEventListener("click", async () => {
-  try { await navigator.clipboard.writeText(words.text); setStatus("Copied."); }
-  catch { setStatus("Copy failed: the browser blocked the clipboard.", true); }
-});
-$("btn-speak").addEventListener("click", speak);
-ui.tracking.addEventListener("change", async () => {   // switch MediaPipe mode
-  if (!landmarker) return;
-  const old = landmarker;
-  landmarker = null;
-  old.close();
-  landmarker = await createLandmarker(ui.tracking.checked ? "VIDEO" : "IMAGE");
-});
-for (const [input, out, fmt] of [[ui.minConf, "min-conf-val", (v) => `${Math.round(v * 100)}%`],
-                                 [ui.holdTime, "hold-time-val", (v) => `${Number(v).toFixed(1)} s`]]) {
-  const show = () => { $(out).textContent = fmt(input.value); };
-  input.addEventListener("input", show); show();
+// ---------- speech in (the other person talks) ----------
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, listening = false;
+function listenStatus(text, isError = false) {
+  $("listen-status").textContent = text;
+  $("listen-status").classList.toggle("err", isError);
 }
-// After a click, give focus back to the page, so SPACE types a space instead of pressing the button again.
-for (const b of document.querySelectorAll("button")) b.addEventListener("click", () => b.blur());
+function startRecognition() {
+  if (!listening) return;
+  rec = new SR();
+  rec.lang = settings.listenLang;
+  rec.continuous = true;
+  rec.interimResults = true;
+  rec.onresult = (e) => {
+    interim = "";
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i];
+      if (r.isFinal) addMessage("them", r[0].transcript.trim());
+      else interim += r[0].transcript;
+    }
+    renderChat();
+  };
+  rec.onerror = (e) => {
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+      listening = false; updateListenButton();
+      listenStatus("Microphone or speech service blocked. Allow the microphone, or let the other person type.", true);
+    } else if (e.error !== "no-speech" && e.error !== "aborted") {
+      listenStatus(`Listening problem: ${e.error}`, true);
+    }
+  };
+  rec.onend = () => {
+    interim = ""; renderChat();
+    if (listening && !pausedForSpeech) { try { rec.start(); } catch { /* already running */ } }
+  };
+  try { rec.start(); } catch { /* already running */ }
+}
+function toggleListen() {
+  if (!SR) { listenStatus("Listening needs Google Chrome or Microsoft Edge. The other person can type instead.", true); return; }
+  listening = !listening;
+  updateListenButton();
+  if (listening) {
+    listenStatus("Listening… the other person can speak now (uses the browser's online speech service).");
+    startRecognition();
+  } else {
+    if (rec) rec.stop();
+    listenStatus("");
+  }
+}
+function updateListenButton() {
+  $("btn-listen").classList.toggle("on", listening);
+  $("btn-listen").setAttribute("aria-pressed", String(listening));
+  $("btn-listen").textContent = listening ? "⏹ Stop" : "🎤 Listen";
+}
+
+// ---------- phrases ----------
+function phraseGroups() { return [...DEFAULT_PHRASES, { group: "আমার", items: myPhrases, mine: true }]; }
+function renderPhrases() {
+  const groups = phraseGroups();
+  settings.phraseGroup = Math.min(settings.phraseGroup, groups.length - 1);
+  $("phrase-groups").replaceChildren(...groups.map((g, i) => {
+    const b = el("button", { textContent: g.group, className: i === settings.phraseGroup ? "on" : "" });
+    b.addEventListener("click", () => { settings.phraseGroup = i; saveSettings(); renderPhrases(); });
+    return b;
+  }));
+  const g = groups[settings.phraseGroup];
+  const chips = g.items.map((p, i) => {
+    const b = el("button", { className: "chip", textContent: p, title: "Add to my message" });
+    b.addEventListener("click", () => { composer.addText(p); renderComposer(); });
+    if (!g.mine) return b;
+    const del = el("button", { className: "chip", textContent: "×", title: `Delete “${p}”`, ariaLabel: `Delete ${p}` });
+    del.addEventListener("click", () => { myPhrases.splice(i, 1); store.set("myPhrases", myPhrases); renderPhrases(); });
+    return el("span", { style: "display:inline-flex;gap:2px" }, b, del);
+  });
+  if (!chips.length) chips.push(el("span", { className: "hint", textContent: "Add your own phrases below." }));
+  $("phrases").replaceChildren(...chips);
+}
+function addPhrase() {
+  const input = $("new-phrase"), text = input.value.trim();
+  if (!text) return;
+  myPhrases.push(text);
+  store.set("myPhrases", myPhrases);
+  input.value = "";
+  settings.phraseGroup = phraseGroups().length - 1;
+  saveSettings();
+  renderPhrases();
+}
+
+// ---------- my signs (teach) ----------
+function renderSigns() {
+  const list = $("signs-list");
+  list.replaceChildren(...customs.signs.map((s, i) => {
+    const more = el("button", { textContent: "+ Record more" });
+    more.addEventListener("click", () => startTeach(i));
+    const del = el("button", { textContent: "Delete" });
+    del.addEventListener("click", () => { customs.remove(i); saveSigns(); renderSigns(); });
+    return el("li", {}, el("span", { className: "t", textContent: s.text }),
+      el("span", { className: "n", textContent: `${s.samples.length} examples` }), more, del);
+  }));
+}
+function saveSigns() { store.set("customSigns", customs.toJSON()); }
+
+function startTeach(index = null) {
+  if (!cameraOn) { setStatus("Start the camera first, then record your sign.", true); return; }
+  if (recording) return;
+  if (index === null) {
+    const text = $("teach-text").value.trim();
+    if (!text) { setStatus("Write the word for your sign first.", true); $("teach-text").focus(); return; }
+    index = customs.signs.findIndex((s) => s.text === text);
+    if (index < 0) index = customs.add(text);
+    $("teach-text").value = "";
+  }
+  recording = { index, t0: performance.now() / 1000, count: 0, before: customs.signs[index].samples.length };
+  trigger.update(null, 0);
+}
+
+function teachStep(features, now) {
+  const t = now - recording.t0, banner = $("rec-banner");
+  banner.hidden = false;
+  $("hold").style.width = "0%";
+  if (t < TEACH_COUNTDOWN) {
+    banner.textContent = `Get ready: show your sign… ${Math.ceil(TEACH_COUNTDOWN - t)}`;
+  } else if (t < TEACH_COUNTDOWN + TEACH_SECONDS) {
+    banner.textContent = features ? "● Recording, hold still" : "● Recording: no hand seen!";
+    if (features) { customs.addSample(recording.index, features); recording.count += 1; }
+    $("hold").style.width = `${Math.round(((t - TEACH_COUNTDOWN) / TEACH_SECONDS) * 100)}%`;
+  } else {
+    const s = customs.signs[recording.index];
+    banner.hidden = true;
+    if (recording.count < 5) {
+      s.samples.length = recording.before;
+      if (!s.samples.length) customs.remove(recording.index);
+      setStatus("No hand was seen while recording. Try again with your hand fully in view.", true);
+    } else {
+      setStatus(`Saved ${recording.count} examples for “${s.text}”. Lower your hand, then show that sign to add the word.`);
+    }
+    recording = null;
+    waitHandDown = true;
+    saveSigns();
+    renderSigns();
+  }
+}
+
+// ---------- chart ----------
+function buildChart(data) {
+  $("chart").replaceChildren(...data.classes.map((c) => el("figure", {},
+    el("img", { src: `signs/sign_${String(c).padStart(2, "0")}.jpg`, alt: `Sign ${c}`, loading: "lazy" }),
+    el("figcaption", { textContent: `${c} · ${data.labels[c]}` }))));
+}
+
+// ---------- settings UI ----------
+function bindRange(id, key, fmt, after = () => {}) {
+  const input = $(id), out = $(`${id}-val`);
+  input.value = settings[key];
+  const show = () => { out.textContent = fmt(Number(input.value)); };
+  input.addEventListener("input", () => { settings[key] = Number(input.value); show(); saveSettings(); after(); });
+  show();
+}
+bindRange("min-conf", "minConf", (v) => `${Math.round(v * 100)}%`);
+bindRange("hold-time", "hold", (v) => `${v.toFixed(1)} s`);
+bindRange("word-after", "wordAfter", (v) => (v ? `${v.toFixed(1)} s` : "off"));
+bindRange("send-after", "sendAfter", (v) => (v ? `${v.toFixed(1)} s` : "off"));
+bindRange("sensitivity", "sensitivity", (v) => (v <= 4 ? `strict (${v})` : v >= 7 ? `loose (${v})` : `normal (${v})`),
+  () => { if (customs) customs.threshold = settings.sensitivity; });
+
+function applyTextSize() { document.documentElement.style.setProperty("--text-scale", settings.textSize); }
+$("text-size").value = settings.textSize;
+$("text-size").addEventListener("change", (e) => { settings.textSize = e.target.value; applyTextSize(); saveSettings(); });
+applyTextSize();
+$("listen-lang").value = settings.listenLang;
+$("listen-lang").addEventListener("change", (e) => {
+  settings.listenLang = e.target.value; saveSettings();
+  if (listening && rec) rec.stop();   // restarts with the new language
+});
+$("voice").addEventListener("change", (e) => { settings.voiceURI = e.target.value; saveSettings(); });
+for (const key of ["digitsOnly", "tracking"]) {
+  const box = $(key === "digitsOnly" ? "digits-only" : "tracking");
+  box.checked = settings[key];
+  box.addEventListener("change", async () => {
+    settings[key] = box.checked; saveSettings();
+    if (key === "tracking" && landmarker) {
+      const old = landmarker; landmarker = null; old.close();
+      const fresh = await createLandmarker(settings.tracking ? "VIDEO" : "IMAGE");
+      await warmUp(fresh);
+      landmarker = fresh;
+    }
+  });
+}
+function updateAutoSpeak() {
+  $("btn-autospeak").classList.toggle("on", settings.autoSpeak);
+  $("btn-autospeak").setAttribute("aria-pressed", String(settings.autoSpeak));
+}
+updateAutoSpeak();
+if ("speechSynthesis" in window) { fillVoices(); speechSynthesis.addEventListener("voiceschanged", fillVoices); }
+
+// ---------- buttons + keys ----------
+const on = (id, fn) => $(id).addEventListener("click", () => { if (composer) fn(); });
+$("start").addEventListener("click", startCamera);
+on("btn-next", () => { composer.commitWord(); renderComposer(); });
+on("btn-undo", () => { composer.backspace(); renderComposer(); });
+on("btn-clear", () => { composer.clear(); renderComposer(); });
+on("btn-send", sendMine);
+on("btn-speak-msg", () => speak(composer.message()));
+on("btn-autospeak", () => { settings.autoSpeak = !settings.autoSpeak; saveSettings(); updateAutoSpeak(); });
+on("btn-clear-chat", () => { chat = []; store.set("chat", chat); renderChat(); });
+on("btn-listen", toggleListen);
+on("btn-reply", sendReply);
+on("btn-add-phrase", addPhrase);
+on("btn-teach", () => startTeach());
+on("btn-help", () => {
+  const help = $("help"), open = help.hidden;
+  help.hidden = !open;
+  $("btn-help").setAttribute("aria-expanded", String(open));
+});
+// After a click, give focus back to the page, so Space/Enter act on the message, not the button again.
+document.addEventListener("click", (e) => { if (e.target.closest("button")) e.target.closest("button").blur(); });
+
 document.addEventListener("keydown", (e) => {
-  if (e.target.tagName === "INPUT") return;
-  if (e.key === " ") { e.preventDefault(); addSpace(); }
-  else if (e.key === "Backspace") { e.preventDefault(); backspace(); }
-  else if (e.key === "c" || e.key === "C") clearText();
+  const tag = e.target.tagName;
+  if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") {
+    if (e.key === "Enter") {
+      if (e.target.id === "reply") sendReply();
+      else if (e.target.id === "new-phrase") addPhrase();
+      else if (e.target.id === "teach-text") startTeach();
+    }
+    return;
+  }
+  if (!composer || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === " ") { e.preventDefault(); composer.commitWord(); renderComposer(); }
+  else if (e.key === "Enter") { e.preventDefault(); sendMine(); }
+  else if (e.key === "Backspace") { e.preventDefault(); composer.backspace(); renderComposer(); }
+  else if (e.key === "Escape") { composer.clear(); renderComposer(); }
+  else if (/^[1-5]$/.test(e.key)) pickSuggestion(Number(e.key) - 1);
 });
 
+renderChat();
 load();
