@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BdSL Sign Detector</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6a66; --line: #e3e1db;
+    --accent: #0f7b5f; --accent-ink: #ffffff; --warn: #b4441e; --bar: #e9e7e1;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #151514; --panel: #1f1f1d; --ink: #f1f0ec; --muted: #a3a29c; --line: #33322f;
+      --accent: #3fbf95; --accent-ink: #0d1f19; --warn: #f08a62; --bar: #2c2b28;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #151514; --panel: #1f1f1d; --ink: #f1f0ec; --muted: #a3a29c; --line: #33322f;
+    --accent: #3fbf95; --accent-ink: #0d1f19; --warn: #f08a62; --bar: #2c2b28;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Bengali", sans-serif;
+  }
+  .bn { font-family: "Noto Sans Bengali", "Nirmala UI", sans-serif; }
+  header { max-width: 1100px; margin: 0 auto; padding: 20px 16px 8px; }
+  header h1 { margin: 0; font-size: 1.4rem; }
+  header p { margin: 4px 0 0; color: var(--muted); font-size: .95rem; }
+  main {
+    max-width: 1100px; margin: 0 auto; padding: 8px 16px 32px;
+    display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px;
+  }
+  @media (max-width: 760px) { main { grid-template-columns: minmax(0, 1fr); } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+  .stage { position: relative; aspect-ratio: 4 / 3; background: #000; border-radius: 10px; overflow: hidden; }
+  .stage video, .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .stage video { transform: scaleX(-1); }   /* mirror view, like a selfie */
+  .overlay-msg {
+    position: absolute; inset: 0; display: grid; place-items: center; text-align: center;
+    color: #fff; background: rgba(0,0,0,.55); padding: 16px; font-size: 1rem;
+  }
+  .overlay-msg[hidden] { display: none; }
+  button {
+    font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+    border-radius: 8px; padding: 8px 12px; cursor: pointer;
+  }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .sign-box { text-align: center; }
+  .sign-box .letter { font-size: 5rem; line-height: 1.2; min-height: 6rem; }
+  .sign-box .conf { color: var(--muted); font-size: .9rem; min-height: 1.2em; }
+  .progress { height: 10px; background: var(--bar); border-radius: 5px; overflow: hidden; margin: 10px 0 4px; }
+  .progress > div { height: 100%; width: 0; background: var(--accent); transition: width .05s linear; }
+  .top3 { list-style: none; margin: 10px 0 0; padding: 0; font-size: .9rem; }
+  .top3 li { display: flex; justify-content: space-between; padding: 3px 0; border-top: 1px solid var(--line); }
+  .top3 li span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .typed {
+    margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+  }
+  .typed output {
+    flex: 1 1 260px; min-height: 3.2rem; font-size: 2rem; padding: 4px 12px; border-radius: 8px;
+    background: var(--bar); overflow-wrap: anywhere;
+  }
+  .settings label { display: block; font-size: .9rem; margin-top: 10px; color: var(--muted); }
+  .settings input[type=range] { width: 100%; }
+  .status { font-size: .85rem; color: var(--muted); margin-top: 8px; min-height: 1.2em; }
+  .status.err { color: var(--warn); }
+  details { margin-top: 16px; }
+  summary { cursor: pointer; font-weight: 600; }
+  .chart { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; margin-top: 10px; }
+  .chart figure { margin: 0; text-align: center; font-size: .85rem; }
+  .chart img { width: 100%; border-radius: 6px; display: block; }
+  .chart figcaption { margin-top: 2px; }
+  footer { max-width: 1100px; margin: 0 auto; padding: 0 16px 24px; color: var(--muted); font-size: .8rem; }
+  footer a { color: inherit; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Bangla Sign Language Detector</h1>
+  <p>Show a BdSL letter or digit sign to your webcam. Hold it still to type it. Everything runs in your browser; no video leaves your computer.</p>
+</header>
+
+<main>
+  <section>
+    <div class="card">
+      <div class="stage">
+        <video id="video" playsinline muted></video>
+        <canvas id="canvas"></canvas>
+        <div class="overlay-msg" id="overlay">
+          <div>
+            <p id="overlay-text">The detector needs your webcam.</p>
+            <button class="primary" id="start">Start camera</button>
+          </div>
+        </div>
+      </div>
+      <div class="typed">
+        <output id="typed" class="bn" aria-live="polite"></output>
+        <button id="btn-space" title="Space key">Space</button>
+        <button id="btn-back" title="Backspace key">⌫</button>
+        <button id="btn-clear" title="C key">Clear</button>
+        <button id="btn-copy">Copy</button>
+        <button id="btn-speak">Speak</button>
+      </div>
+      <div class="status" id="status">Loading…</div>
+    </div>
+
+    <details>
+      <summary>Learn the signs (47 signs from the BdSL47 dataset)</summary>
+      <div class="chart" id="chart"></div>
+    </details>
+  </section>
+
+  <aside>
+    <div class="card sign-box">
+      <div class="letter bn" id="letter">–</div>
+      <div class="conf" id="conf">no hand</div>
+      <div class="progress" aria-label="hold progress"><div id="hold"></div></div>
+      <ul class="top3" id="top3"></ul>
+    </div>
+    <div class="card settings" style="margin-top:16px">
+      <label for="min-conf">Minimum confidence: <b id="min-conf-val"></b></label>
+      <input type="range" id="min-conf" min="0.2" max="0.95" step="0.05" value="0.6">
+      <label for="hold-time">Hold time to type: <b id="hold-time-val"></b></label>
+      <input type="range" id="hold-time" min="0.4" max="2.5" step="0.1" value="1.0">
+      <label><input type="checkbox" id="digits-only"> Digits only (০–৯)</label>
+      <label><input type="checkbox" id="tracking"> Faster tracking (for slow computers)</label>
+    </div>
+  </aside>
+</main>
+
+<footer>
+  Hand points: MediaPipe Hand Landmarker. Classifier: a small neural network trained in Python on the
+  <a href="https://doi.org/10.17632/pbb3w3f92y.3">BdSL47 dataset</a> (Rayeed et al., CC BY 4.0) and exported to JSON.
+  Sign photos: BdSL47 paper, Table 2.
+</footer>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>

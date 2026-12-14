@@ -1,0 +1,63 @@
+"""Word prediction: words.py and web/words.js must give the same answers."""
+import json
+import shutil
+import subprocess
+
+import pytest
+
+import hand_utils as hu
+import words
+from conftest import ROOT
+
+NODE = shutil.which("node")
+
+
+@pytest.fixture(scope="module")
+def wp():
+    return words.WordPredictor()
+
+
+def test_word_to_signs():
+    assert words.word_to_signs("আমি") == (1, 31, 2)              # ি is spelled with the ই sign
+    assert words.word_to_signs("ভালো") == (30, 1, 32, 7)         # ো -> ও sign
+    assert words.word_to_signs("ক্ষমা") == (10, 31, 1)            # ক্ষ has its own sign
+    assert words.word_to_signs("দুঃখিত") == (26, 3, 10, 2, 24)   # ঃ is not signed
+    assert words.word_to_signs("নয়") == words.word_to_signs("নয়") == (23, 0)  # both ways of writing য়
+    assert words.word_to_signs("abc") is None
+
+
+def test_predictions(wp):
+    assert wp.suggest(words.word_to_signs("আমি"))[0] == "আমি"
+    assert wp.suggest(words.word_to_signs("ভালো"))[0] == "ভালো"
+    assert "ধন্যবাদ" in wp.suggest(words.word_to_signs("ধন্যবাদ"))
+    assert wp.best_exact((1, 31, 2)) == "আমি"
+    assert all(w.startswith("আম") for w in wp.suggest((1, 31)))   # prefix -> longer words
+    assert wp.suggest(()) == []
+
+
+def test_raw_text():
+    assert words.raw_text((33, 1), hu.load_labels()) == "শআ"
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js not installed")
+def test_js_words_match_python(wp, tmp_path):
+    queries = [list(words.word_to_signs(w)) for w in ("আমি", "ভালো", "কেমন", "পানি", "সাহায্য", "দুঃখিত")]
+    queries += [[1], [33], [1, 31], [30, 1], [99]]
+    script = tmp_path / "check.mjs"
+    web = (ROOT / "web" / "words.js").as_uri()
+    script.write_text(
+        "import { readFileSync } from 'node:fs';\n"
+        f"const m = await import('{web}');\n"
+        f"const wp = new m.WordPredictor(readFileSync({json.dumps(str(words.WORDS_FILE))}, 'utf8'));\n"
+        f"const qs = {json.dumps(queries)};\n"
+        "const tests = ['আমি','ভালো','ক্ষমা','দুঃখিত','নয়','abc'];\n"
+        "console.log(JSON.stringify({n: wp.entries.length, sugg: qs.map(q => wp.suggest(q)),"
+        " best: qs.map(q => wp.bestExact(q)), signs: tests.map(t => m.wordToSigns(t))}));\n",
+        encoding="utf-8")
+    out = json.loads(subprocess.run([NODE, str(script)], capture_output=True, text=True,
+                                    encoding="utf-8", check=True).stdout)
+    assert out["n"] == len(wp.entries)
+    assert out["sugg"] == [wp.suggest(q) for q in queries]
+    assert out["best"] == [wp.best_exact(q) for q in queries]
+    expect = [words.word_to_signs(t) for t in ("আমি", "ভালো", "ক্ষমা", "দুঃখিত", "নয়", "abc")]
+    assert out["signs"] == [list(s) if s else None for s in expect]

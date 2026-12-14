@@ -1,0 +1,165 @@
+"""Train the sign classifier.
+
+Examples:
+  python train.py                   # your data (+ BdSL47 for the signs you recorded)
+                                    # no data of your own yet? -> BdSL47 only (all 47 signs)
+  python train.py --model rf        # Random Forest instead of the small neural network
+  python train.py --only-mine       # ignore BdSL47
+  python train.py --all-signs       # keep every BdSL47 sign, not only the ones you recorded
+  python train.py --signs digits    # only ০-৯ (Level 2).  --signs letters = only the 37 letters
+  python train.py --test-session s3 # test on this session (default: your last one)
+"""
+import argparse
+import json
+import sys
+import time
+from collections import Counter
+
+import joblib
+import numpy as np
+import pandas as pd
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import accuracy_score, classification_report
+from sklearn.model_selection import train_test_split
+from sklearn.neural_network import MLPClassifier
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import FunctionTransformer, StandardScaler
+
+import hand_utils as hu
+
+MY_CSV = hu.ROOT / "data" / "my_samples.csv"
+BDSL_CSV = hu.ROOT / "data" / "bdsl47_features.csv"
+MODEL_OUT = hu.ROOT / "models" / "bdsl_model.joblib"
+REPORT_OUT = hu.ROOT / "models" / "train_report.json"
+FEATURES = [f"f{i}" for i in range(hu.NUM_FEATURES)]
+SIGN_SETS = {"all": range(0, 47), "letters": range(0, 37), "digits": range(37, 47)}
+# Without your own data, these BdSL47 signers are kept apart as "new people" for the test
+BDSL_TEST_SIGNERS = ("s09", "s10")
+
+
+def make_model(kind):
+    """The 63 numbers -> extra hand-shape numbers (hu.shape_features) -> classifier."""
+    shape = FunctionTransformer(hu.shape_features)
+    if kind == "rf":
+        return make_pipeline(shape, RandomForestClassifier(
+            n_estimators=150, min_samples_leaf=2, n_jobs=-1, random_state=42))
+    return make_pipeline(shape, StandardScaler(),
+                         MLPClassifier(hidden_layer_sizes=(256, 128), alpha=1e-3, max_iter=500,
+                                       early_stopping=True, random_state=42))
+
+
+def to_xy(df, mirror=True):
+    """DataFrame -> X, y. mirror=True also adds a left/right flipped copy of each sample."""
+    X = df[FEATURES].to_numpy(np.float32)
+    y = df["label"].to_numpy(int)
+    if mirror:
+        X, y = np.vstack([X, hu.mirror_features(X)]), np.concatenate([y, y])
+    return X, y
+
+
+def load_csv(path):
+    return pd.read_csv(path, dtype={"session": str}) if path.exists() else pd.DataFrame()
+
+
+def split(mine, extra, test_session):
+    """-> train_df, test_df, a sentence that says what the test measures."""
+    if not mine.empty:
+        sessions = sorted(mine["session"].unique())
+        test_session = test_session or (sessions[-1] if len(sessions) > 1 else None)
+    if test_session:
+        everything = pd.concat([d for d in (mine, extra) if not d.empty])
+        test_df = everything[everything["session"] == test_session]
+        if test_df.empty:
+            raise SystemExit(f"No samples with session '{test_session}'.")
+        train_df = everything[everything["session"] != test_session]
+        return train_df, test_df, f"session '{test_session}' (never seen in training)"
+    if not mine.empty:
+        train_mine, test_df = train_test_split(mine, test_size=0.2, stratify=mine["label"],
+                                               random_state=42)
+        print("Only 1 session -> random split. The score will look TOO good.")
+        print("Tip: record a 2nd session (--session s2) at another time/light for an honest test.")
+        return pd.concat([d for d in (train_mine, extra) if not d.empty]), test_df, \
+            "random 20% of your only session (too optimistic)"
+    held_out = extra["session"].str.endswith(BDSL_TEST_SIGNERS)
+    if not held_out.any() or held_out.all():
+        train_df, test_df = train_test_split(extra, test_size=0.2, stratify=extra["label"],
+                                             random_state=42)
+        return train_df, test_df, "random 20% of the BdSL47 samples (too optimistic)"
+    return extra[~held_out], extra[held_out], \
+        f"{extra.loc[held_out, 'session'].nunique()} BdSL47 signers never seen in training"
+
+
+def main(argv=None):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # print Bangla safely
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--model", choices=["mlp", "rf"], default="mlp")
+    parser.add_argument("--only-mine", action="store_true", help="do not use BdSL47 data")
+    parser.add_argument("--all-signs", action="store_true",
+                        help="use every BdSL47 sign, also the ones you did not record")
+    parser.add_argument("--signs", choices=list(SIGN_SETS), default="all")
+    parser.add_argument("--test-session", help="session used only for testing (default: your last one)")
+    args = parser.parse_args(argv)
+
+    labels = hu.load_labels()
+    keep = set(SIGN_SETS[args.signs])
+    mine = load_csv(MY_CSV)
+    extra = pd.DataFrame() if args.only_mine else load_csv(BDSL_CSV)
+    mine = mine[mine["label"].isin(keep)] if not mine.empty else mine
+    extra = extra[extra["label"].isin(keep)] if not extra.empty else extra
+    if mine.empty and extra.empty:
+        raise SystemExit("No data yet. Run collect_data.py (your signs) and/or prepare_bdsl47.py.")
+
+    if not mine.empty and not extra.empty and not args.all_signs:
+        extra = extra[extra["label"].isin(mine["label"].unique())]  # only signs you recorded too
+    if not extra.empty:
+        print(f"Using {len(extra)} BdSL47 samples (other people's hands).")
+    if not mine.empty:
+        print(f"Using {len(mine)} of your own samples, sessions {sorted(mine['session'].unique())}.")
+    else:
+        print("No samples of your own yet -> training on BdSL47 only.")
+
+    # 1) Honest test: test on a session / people the model never saw
+    train_df, test_df, test_desc = split(mine, extra, args.test_session)
+    print(f"Test set: {test_desc}")
+    X_train, y_train = to_xy(train_df)
+    X_test, y_test = to_xy(test_df, mirror=False)
+    start = time.time()
+    model = make_model(args.model).fit(X_train, y_train)
+    pred = model.predict(X_test)
+    acc = accuracy_score(y_test, pred)
+
+    print(f"\nTest accuracy: {acc:.1%}  ({len(y_test)} test samples, "
+          f"trained on {len(y_train)} in {time.time() - start:.0f}s)\n")
+    shown = sorted(set(y_test))
+    print(classification_report(y_test, pred, labels=shown, zero_division=0,
+                                target_names=[f"{c} {labels.get(c, '?')}" for c in shown]))
+    mixups = Counter((int(t), int(p)) for t, p in zip(y_test, pred) if t != p)
+    if mixups:
+        print("Most common mix-ups (real -> predicted):")
+        for (t, p), n in mixups.most_common(5):
+            print(f"  {labels.get(t, t)} -> {labels.get(p, p)} : {n} times")
+
+    # 2) Final model: learn from ALL data, then save it for app.py
+    X_all, y_all = to_xy(pd.concat([d for d in (mine, extra) if not d.empty]))
+    final = make_model(args.model).fit(X_all, y_all)
+    MODEL_OUT.parent.mkdir(exist_ok=True)
+    joblib.dump(final, MODEL_OUT, compress=3)
+    print(f"\nSaved final model ({len(y_all)} samples, {len(set(y_all))} signs) -> {MODEL_OUT}")
+
+    per_sign = {int(c): float(np.mean(pred[y_test == c] == c)) for c in shown}
+    report = {
+        "date": time.strftime("%Y-%m-%d %H:%M"),
+        "model": args.model, "signs": args.signs,
+        "test": test_desc, "test_accuracy": round(float(acc), 4), "test_samples": int(len(y_test)),
+        "per_sign_accuracy": {f"{c} {labels.get(c, '?')}": round(a, 3) for c, a in per_sign.items()},
+        "top_mixups": [f"{labels.get(t, t)} -> {labels.get(p, p)}: {n}"
+                       for (t, p), n in mixups.most_common(10)],
+        "final_model_samples": int(len(y_all)), "final_model_signs": int(len(set(y_all))),
+        "my_samples": int(len(mine)), "bdsl47_samples": int(len(extra)),
+    }
+    REPORT_OUT.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    return report
+
+
+if __name__ == "__main__":
+    main()
