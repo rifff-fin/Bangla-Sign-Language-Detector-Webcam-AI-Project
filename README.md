@@ -1,7 +1,7 @@
 # 🤟 Bangla Sign Language Detector (BdSL) — Webcam AI Project
 
 > 📋 **Build status:** see [PROJECT_STATUS.md](PROJECT_STATUS.md): what is done, results, and what is left for you.
-> ▶️ **Quick start:** double-click `start.bat` (or run `python start.py`) to open the conversation app in your browser.
+> ▶️ **Quick start:** double-click `start.bat` (or run `python start.py`) to open the conversation app in your browser. **All commands:** [HOW_TO_RUN.md](HOW_TO_RUN.md).
 
 Show a Bangla hand sign to your laptop webcam → the app shows the Bangla letter or number → hold it for 1 second to type it.
 
