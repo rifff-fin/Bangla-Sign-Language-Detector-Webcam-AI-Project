@@ -104,6 +104,27 @@ def split(mine, extra, test_session):
     return everything[~is_test], everything[is_test], " + ".join(desc)
 
 
+def look_alikes(y_true, y_pred, letters=SIGN_SETS["letters"], min_typed=20, min_rate=0.1):
+    """How often a typed letter was really another letter, measured on the honest test.
+
+    -> {typed: {really: rate}}, only for letters that have a look-alike (rate >= min_rate).
+    The word guesser (words.py, web/words.js) uses it: when ত is typed, a word with শ there
+    can still win if it is much more common. Digits are left out: they never sit inside a word.
+    """
+    letters = set(letters)
+    out = {}
+    for typed in sorted(letters):
+        really = Counter(int(t) for t, p in zip(y_true, y_pred) if p == typed)
+        n = sum(really.values())
+        if n < min_typed:
+            continue
+        row = {t: round(c / n, 3) for t, c in really.items() if t in letters and c / n >= min_rate}
+        row[typed] = round(max(really.get(typed, 0) / n, 0.01), 3)
+        if len(row) > 1:
+            out[typed] = row
+    return out
+
+
 def main(argv=None):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # print Bangla safely
     parser = argparse.ArgumentParser()
@@ -168,6 +189,13 @@ def main(argv=None):
         for (t, p), n in mixups.most_common(5):
             print(f"  {labels.get(t, t)} -> {labels.get(p, p)} : {n} times")
 
+    alikes = look_alikes(y_test, pred)
+    if alikes:
+        print("\nLook-alike letters (the word guesser will also try these):")
+        for typed, row in alikes.items():
+            others = ", ".join(f"{labels.get(t, t)} {r:.0%}" for t, r in row.items() if t != typed)
+            print(f"  typed {labels.get(typed, typed)} -> really {others}")
+
     # 2) Final model: learn from ALL data, then save it for app.py
     X_all, y_all = to_xy(pd.concat([d for d in (mine, extra) if not d.empty]))
     final = make_model(args.model).fit(X_all, y_all)
@@ -186,6 +214,7 @@ def main(argv=None):
                        for (t, p), n in mixups.most_common(10)],
         "final_model_samples": int(len(y_all)), "final_model_signs": int(len(set(y_all))),
         "my_samples": int(len(mine)), "bdsl47_samples": int(len(extra)),
+        "look_alikes": {str(p): {str(t): r for t, r in row.items()} for p, row in alikes.items()},
     }
     REPORT_OUT.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     return report

@@ -35,20 +35,39 @@ def test_predictions(wp):
     assert wp.suggest(()) == []
 
 
+# typed ত (24) is really শ/ষ/স (33) 35% of the time; typed শ is almost always right
+ALIKES = {"24": {"24": 0.6, "33": 0.35}, "33": {"33": 0.9, "24": 0.1}}
+
+
+def test_look_alikes_let_a_common_word_win():
+    plain = words.WordPredictor()
+    smart = words.WordPredictor(look_alikes=ALIKES)
+    she = words.word_to_signs("সে")                    # (33, 5): "he/she", very common
+    typed = (24, 5)                                    # the camera read the স sign as ত
+    assert plain.best_exact(typed) != "সে"
+    assert smart.best_exact(typed) == "সে"             # common word with a look-alike wins
+    assert smart.best_exact(she) == plain.best_exact(she)
+    assert smart.best_exact(words.word_to_signs("তোকে")) == "তোকে"   # real ত words still win
+    assert "সে" in smart.suggest(typed) and smart.suggest(()) == []
+    assert smart.best_exact((1, 31, 2)) == "আমি"      # signs without look-alikes: unchanged
+
+
 def test_raw_text():
     assert words.raw_text((33, 1), hu.load_labels()) == "শআ"
 
 
 @pytest.mark.skipif(NODE is None, reason="Node.js not installed")
-def test_js_words_match_python(wp, tmp_path):
-    queries = [list(words.word_to_signs(w)) for w in ("আমি", "ভালো", "কেমন", "পানি", "সাহায্য", "দুঃখিত")]
-    queries += [[1], [33], [1, 31], [30, 1], [99]]
+@pytest.mark.parametrize("alikes", [{}, ALIKES])
+def test_js_words_match_python(alikes, tmp_path):
+    wp = words.WordPredictor(look_alikes=alikes)
+    queries = [list(words.word_to_signs(w)) for w in ("আমি", "ভালো", "কেমন", "পানি", "সাহায্য", "দুঃখিত", "সে", "তোকে")]
+    queries += [[1], [33], [24], [1, 31], [30, 1], [24, 5], [24, 7, 9], [99]]
     script = tmp_path / "check.mjs"
     web = (ROOT / "web" / "words.js").as_uri()
     script.write_text(
         "import { readFileSync } from 'node:fs';\n"
         f"const m = await import('{web}');\n"
-        f"const wp = new m.WordPredictor(readFileSync({json.dumps(str(words.WORDS_FILE))}, 'utf8'));\n"
+        f"const wp = new m.WordPredictor(readFileSync({json.dumps(str(words.WORDS_FILE))}, 'utf8'), {json.dumps(alikes)});\n"
         f"const qs = {json.dumps(queries)};\n"
         "const tests = ['আমি','ভালো','ক্ষমা','দুঃখিত','নয়','abc'];\n"
         "console.log(JSON.stringify({n: wp.entries.length, sugg: qs.map(q => wp.suggest(q)),"

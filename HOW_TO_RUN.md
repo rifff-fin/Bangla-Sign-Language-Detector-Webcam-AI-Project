@@ -179,6 +179,7 @@ python -m pytest tests
 | Camera does not open | Close other apps that use the webcam (Zoom, Teams, Camera). Try `--camera 1`. In the browser, allow the camera (lock icon next to the address). |
 | Signs never show / "hold still" all the time | Light on your hand, plain background, whole hand in view. Lower the confidence: `--min-conf 0.4` or Settings in the web app. |
 | Wrong letters for your hand | Record your own samples (section 4). |
+| ত and শ/ষ/স (or other fist signs) get mixed up | Normal: they look almost the same to the hand tracker. Keep spelling the whole word: the word guesser knows these look-alikes and picks the real word. Or tap the right word in the suggestions. |
 | Numbers and letters get mixed up | `python app.py --digits-only`, or "Digits only" in the web app settings. |
 | Speak is silent or the voice is wrong | Use Microsoft Edge, or install a Bangla voice in Windows (Settings → Time & language → Speech). |
 | Listen does nothing | Use Chrome or Edge, allow the microphone, check the internet. |

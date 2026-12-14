@@ -65,8 +65,9 @@ def raw_text(signs, labels):
 class WordPredictor:
     """Finds dictionary words for a list of signs."""
 
-    def __init__(self, path=WORDS_FILE, max_words=None):
+    def __init__(self, path=WORDS_FILE, max_words=None, look_alikes=None):
         self.entries = []          # (signs, word, count)
+        self.set_look_alikes(look_alikes or {})
         with open(path, encoding="utf-8") as f:
             for line in f:
                 if not line.strip() or line.startswith("#"):
@@ -78,27 +79,44 @@ class WordPredictor:
                 if max_words and len(self.entries) >= max_words:
                     break
 
+    def set_look_alikes(self, look_alikes):
+        """{typed: {really: rate}} from train.py: e.g. typed ত is really শ/ষ/স 35% of the time."""
+        self.look_alikes = {int(p): {int(t): float(r) for t, r in row.items()}
+                            for p, row in look_alikes.items()}
+
+    def _ranked(self, signs):
+        """-> (exact, longer): [(score, word)], best first. score = how common the word is x how
+        likely each typed sign really was that letter (1 when the sign has no look-alike)."""
+        options = [self.look_alikes.get(p, {p: 1.0}) for p in signs]
+        n = len(options)
+        exact, longer = [], []
+        for s, w, c in self.entries:
+            if len(s) < n:
+                continue
+            score = c
+            for i in range(n):
+                rate = options[i].get(s[i])
+                if rate is None:
+                    break
+                score *= rate
+            else:
+                (exact if len(s) == n else longer).append((score, w))
+        exact.sort(key=lambda t: -t[0])       # stable: ties keep dictionary order (same as JS)
+        longer.sort(key=lambda t: -t[0])
+        return exact, longer
+
     def suggest(self, signs, k=5):
         """Best k words: words that are exactly these signs first, then longer words
-        that start with them. Most common first inside each group."""
-        signs = tuple(signs)
+        that start with them. Most likely first inside each group."""
         if not signs:
             return []
-        n = len(signs)
-        exact = [(c, w) for s, w, c in self.entries if s == signs]
-        longer = [(c, w) for s, w, c in self.entries if len(s) > n and s[:n] == signs]
-        exact.sort(key=lambda t: -t[0])
-        longer.sort(key=lambda t: -t[0])
+        exact, longer = self._ranked(tuple(signs))
         return [w for _, w in exact[:k]] + [w for _, w in longer[:max(0, k - len(exact))]]
 
     def best_exact(self, signs):
-        """The most common word that is exactly these signs, or None."""
-        signs = tuple(signs)
-        best, best_count = None, -1
-        for s, w, c in self.entries:          # first of the most common (same as web/words.js)
-            if s == signs and c > best_count:
-                best, best_count = w, c
-        return best
+        """The most likely word that is exactly these signs, or None."""
+        exact, _ = self._ranked(tuple(signs))
+        return exact[0][1] if exact else None
 
 
 def build_word_list(src, out=WORDS_FILE, keep=30000, min_count=3):

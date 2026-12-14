@@ -38,7 +38,7 @@ app much more accurate for your hand.
 | Level 3 — 37 letters + BdSL47 | ✅ Done |
 | Level 4 — web version | ✅ Done |
 
-Tests: **36 passed** — run `.\.venv\Scripts\python.exe -m pytest tests`
+Tests: **38 passed** — run `.\.venv\Scripts\python.exe -m pytest tests`
 
 ### Conversation mode (added after your request: "not good for full conversation")
 
@@ -60,6 +60,12 @@ How it works:
 - **Word guessing.** Many letters share one sign (ব/ভ, শ/ষ/স…), and vowel signs (ই, উ…) must become কার
   (ি, ু…) inside a word. The app keeps the signs of the current word and looks them up in 30,000 common
   Bangla words, most common first. ব + আ + ল + ও → **ভালো**. If no word fits, it shows the letters as signed.
+- **Look-alike letters (e.g. ত and শ/ষ/স).** Some signs are fists that differ only in hidden finger
+  positions, so the hand points look almost the same. Even a model trained on the same person's own hand tells ত
+  from শ only ~73% of the time. So `train.py` measures how often each typed letter was really another one
+  (on people it never saw), e.g. **typed ত = really শ/ষ/স 40%**. The word guesser uses this: a common word with a
+  look-alike letter can still win (typed ত + এ → **সে**). Tested by spelling 1,500 common words with the real
+  signs of people the model never saw: **words right 60% → 74%** (and 12% → 17% for a very hard signer).
 - **Finishing a word.** Lower your hand for about 1 second, or press **Space** / "Next word", or tap a suggestion
   (keys **1–5**). Optional: send automatically when the hand is down for a few seconds (Settings).
 - **Speak / Listen.** "Speak" reads your message aloud. "Listen" types what the other person says
@@ -190,7 +196,7 @@ In the app: **Start camera** → hold a sign ~1 s to add it → lower your hand 
 | `assets/signs/` | example photo of every sign (BdSL47 paper, Table 2, CC BY 4.0) |
 | `docs/sign_chart_*.png` | the full sign chart pages from the paper |
 | `words.py`, `web/words.js`, `assets/words_bn.txt` | word prediction (30,000 Bangla words from film subtitles, FrequencyWords, MIT) |
-| `tests/` | 36 automated tests (fake webcam, Node checks of the web code) |
+| `tests/` | 38 automated tests (fake webcam, Node checks of the web code) |
 
 **Dataset citation:** Rayeed, S.M., Tuba, S.T., Mahmud, H., et al. (2023). *BdSL47: A complete depth-based Bangla sign
 alphabet and digit dataset.* Data in Brief 51, 109799. Data: Mendeley Data, doi: 10.17632/pbb3w3f92y.3 (CC BY 4.0).

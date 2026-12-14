@@ -85,6 +85,7 @@ def main(argv=None):
     if REPORT_FILE.exists() and model_path == MODEL_FILE:
         report = json.loads(REPORT_FILE.read_text(encoding="utf-8"))
         data["trained"] = {k: report.get(k) for k in ("date", "test", "test_accuracy", "final_model_samples")}
+        data["look_alikes"] = report.get("look_alikes", {})   # for the word guesser (words.js)
     out.mkdir(parents=True, exist_ok=True)
     (out / "model.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")),
                                     encoding="utf-8")

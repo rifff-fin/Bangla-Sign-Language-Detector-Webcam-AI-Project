@@ -33,8 +33,9 @@ const key = (signs) => String.fromCharCode(...signs.map((s) => 65 + s));
 
 export class WordPredictor {
   /** text = contents of assets/words_bn.txt ("word<TAB>count" lines, # = comment) */
-  constructor(text) {
+  constructor(text, lookAlikes = {}) {
     this.entries = [];   // [key, word, count]
+    this.setLookAlikes(lookAlikes);
     for (const line of text.split("\n")) {
       if (!line.trim() || line.startsWith("#")) continue;
       const [word, count] = line.replace(/\r$/, "").split("\t");
@@ -43,26 +44,43 @@ export class WordPredictor {
     }
   }
 
+  /** {typed: {really: rate}} from train.py (model.json "look_alikes"): typed ত is really শ 35%... */
+  setLookAlikes(lookAlikes) {
+    this.lookAlikes = new Map(Object.entries(lookAlikes || {}).map(([p, row]) =>
+      [Number(p), new Map(Object.entries(row).map(([t, r]) => [65 + Number(t), Number(r)]))]));
+  }
+
+  /** [exact, longer]: [score, word] best first. score = how common the word is x how likely
+   *  each typed sign really was that letter (1 when the sign has no look-alike). Same as words.py. */
+  _ranked(signs) {
+    const options = signs.map((p) => this.lookAlikes.get(p) || new Map([[65 + p, 1]]));
+    const n = options.length, exact = [], longer = [];
+    outer: for (const [s, w, c] of this.entries) {
+      if (s.length < n) continue;
+      let score = c;
+      for (let i = 0; i < n; i++) {
+        const rate = options[i].get(s.charCodeAt(i));
+        if (rate === undefined) continue outer;
+        score *= rate;
+      }
+      (s.length === n ? exact : longer).push([score, w]);
+    }
+    exact.sort((a, b) => b[0] - a[0]);     // stable: ties keep dictionary order
+    longer.sort((a, b) => b[0] - a[0]);
+    return [exact, longer];
+  }
+
   /** Best k words: exact matches first, then longer words that start with these signs. */
   suggest(signs, k = 5) {
     if (!signs.length) return [];
-    const kk = key(signs);
-    const exact = [], longer = [];
-    for (const [s, w, c] of this.entries) {
-      if (s === kk) exact.push([c, w]);
-      else if (s.length > kk.length && s.startsWith(kk)) longer.push([c, w]);
-    }
-    exact.sort((a, b) => b[0] - a[0]);
-    longer.sort((a, b) => b[0] - a[0]);
+    const [exact, longer] = this._ranked(signs);
     return [...exact.slice(0, k), ...longer.slice(0, Math.max(0, k - exact.length))].map(([, w]) => w);
   }
 
-  /** The most common word that is exactly these signs, or null. */
+  /** The most likely word that is exactly these signs, or null. */
   bestExact(signs) {
-    const kk = key(signs);
-    let best = null, bestCount = -1;
-    for (const [s, w, c] of this.entries) if (s === kk && c > bestCount) { best = w; bestCount = c; }
-    return best;
+    const [exact] = this._ranked(signs);
+    return exact.length ? exact[0][1] : null;
   }
 }
 

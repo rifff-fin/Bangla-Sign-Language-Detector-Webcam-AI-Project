@@ -99,7 +99,7 @@ async function load() {
     const data = await modelRes.json();
     classifier = new Classifier(data);
     labels = data.labels;
-    predictor = new WordPredictor(wordsRes.ok ? await wordsRes.text() : "");
+    predictor = new WordPredictor(wordsRes.ok ? await wordsRes.text() : "", data.look_alikes);
     composer = new Composer(predictor, labels);
     customs = new CustomSigns(data.scaler, store.get("customSigns", []));
     customs.threshold = settings.sensitivity;
