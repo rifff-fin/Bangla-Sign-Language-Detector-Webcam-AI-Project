@@ -1,0 +1,31 @@
+{
+ "machine": {
+  "cpu": "AMD Ryzen 5 4600H with Radeon Graphics",
+  "python": "3.12.10",
+  "node": "v26.5.1",
+  "os": "Windows-11-10.0.26300-SP0"
+ },
+ "mediapipe": {
+  "median_ms": 22.60769999702461,
+  "p95_ms": 26.02406000223709,
+  "n": 235,
+  "photos_with_hand": 47,
+  "photos": 47
+ },
+ "python_classifier": {
+  "median_ms": 1.0233999928459525,
+  "p95_ms": 1.4586500030418392,
+  "n": 2000
+ },
+ "js_classifier": {
+  "median_ms": 0.08310000000005857,
+  "p95_ms": 0.13209999999992875,
+  "n": 10000
+ },
+ "sizes_kb": {
+  "joblib": 1520.0693359375,
+  "web_model_json": 661.3408203125,
+  "hand_landmarker_task": 7635.8447265625
+ },
+ "mlp_parameters": 67119
+}

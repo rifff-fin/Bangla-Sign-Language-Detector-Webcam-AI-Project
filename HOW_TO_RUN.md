@@ -180,7 +180,7 @@ Everything for the paper is in [research/](research/). The status of each step i
 ```powershell
 python -m pip install -r requirements-research.txt   # once: adds matplotlib, rapidfuzz, scipy
 python research/run_all.py                           # all experiments + tables + figures + paper check
-                                                     # (about 1.5-2 hours; skips experiments already done)
+                                                     # (about 2-2.5 hours; skips experiments already done)
 python research/run_all.py --force                   # recompute everything from scratch
 
 # one step at a time
@@ -190,6 +190,7 @@ python research/e3_confusions.py     # confused signs; same person vs. new perso
 python research/e4_words.py          # letters -> words for unseen signers
 python research/e5_personal.py       # how many own samples help
 python research/e6_speed.py          # speed and size
+python research/e7_recordings.py     # near-copy samples: blocked split, one-person splits
 python research/report.py            # results -> LaTeX numbers and tables (research/paper/generated/)
 python research/figures.py           # results -> figures (research/paper/figures/)
 python research/check_paper.py       # every number, reference and citation in the paper is defined

@@ -5,8 +5,9 @@
 2. Same person vs. new person, for the most confused letter pairs:
    - new person : binary classifier for the pair, trained on 9 alphabet subjects, tested on the 10th
    - same person: binary classifier trained on the first 50 samples of ONE subject, tested on that
-     subject's remaining samples (the most favourable case: own data, same sitting)
-   If even the same-person score is low, the 21 hand points themselves do not separate the signs.
+     subject's later samples (own data, same recording; E7 shows that later samples of a recording are
+     not near-copies of the earlier ones, so this is not a random split)
+   If even the same-person score is low, the signs are hard to separate from the 21 hand points alone.
 3. Same person, all 37 letters: per-subject model on its first 50 samples per sign, tested on the rest.
 
 Run:  python research/e3_confusions.py

@@ -62,7 +62,8 @@ def report_e1():
     r = c.load_json("e1_protocols")
     if not r:
         return
-    macros, rows, drops = {}, [], []
+    e7 = c.load_json("e7_recordings")
+    macros, rows, drops, block_drops, people_drops = {}, [], [], [], []
     for key, cfg in r["configs"].items():
         model, rep = cfg["model"], cfg["rep"]
         rnd = [v["acc"] for v in cfg["random"].values()]
@@ -77,23 +78,35 @@ def report_e1():
         drop = 100 * (np.mean(rnd) - np.mean(lso))
         drops.append(drop)
         macros[f"drop{name}"] = f"{drop:.1f}"
+        blk = [v["acc"] for v in e7["blocked"][key]["blocks"].values()] if e7 else None
+        if blk:
+            macros[f"accBlock{name}"] = c.pct(np.mean(blk))
+            block_drops.append(100 * (np.mean(rnd) - np.mean(blk)))
+            people_drops.append(100 * (np.mean(blk) - np.mean(lso)))
         label = c.MODEL_NAMES[model] + ("$^\\dagger$" if model == "mlp_shape" else "")
-        rows.append(f"{label} & {REP_NAME[rep]} & {pm(rnd)} & {pm(lso)} & {pm(lso_f1)} & {drop:.1f} \\\\\n")
+        cells = [pm(rnd)] + ([pm(blk)] if blk else []) + [pm(lso), pm(lso_f1)]
+        rows.append(f"{label} & {REP_NAME[rep]} & " + " & ".join(cells) + " \\\\\n")
     macros["dropMin"], macros["dropMax"] = f"{min(drops):.1f}", f"{max(drops):.1f}"
+    if block_drops:
+        macros["blockDropMin"], macros["blockDropMax"] = f"{min(block_drops):.1f}", f"{max(block_drops):.1f}"
+        macros["peopleDropMin"], macros["peopleDropMax"] = f"{min(people_drops):.1f}", f"{max(people_drops):.1f}"
+        macros["nPeopleGapLarger"] = str(sum(b > a for a, b in zip(block_drops, people_drops)))
+        macros["nConfigs"] = str(len(block_drops))
     best_rand = max(r["configs"].values(), key=lambda v: np.mean([x["acc"] for x in v["random"].values()]))
     best_lso = max(r["configs"].values(), key=lambda v: np.mean([x["acc"] for x in v["lso"].values()]))
     macros["bestRandModel"] = c.MODEL_NAMES[best_rand["model"]] + f" ({REP_NAME[best_rand['rep']]})"
     macros["bestLsoModel"] = c.MODEL_NAMES[best_lso["model"]] + f" ({REP_NAME[best_lso['rep']]})"
     macros["bestLsoAcc"] = c.pct(np.mean([x["acc"] for x in best_lso["lso"].values()]))
     macros["bestRandAcc"] = c.pct(np.mean([x["acc"] for x in best_rand["random"].values()]))
-    split = len(rows) // 2
-    table = ("\\begin{table*}[t]\n\\centering\n\\caption{Accuracy (\\%, mean $\\pm$ std) with a random "
-             "80:20 split (5 seeds; the same people in training and test) and leave-subjects-out (LSO; 10 folds, "
-             "test people never seen). F1 = macro F1 under LSO. Drop = random minus LSO accuracy in points. "
-             "$^\\dagger$The model used in the application.}\n\\label{tab:protocols}\n\\small\n"
-             "\\begin{tabular}{llcccc}\n\\toprule\n"
-             "Classifier & Features & Random split & LSO (unseen signers) & LSO macro F1 & Drop \\\\\n\\midrule\n"
-             + "".join(rows[:5]) + "\\midrule\n" + "".join(rows[5:]) +
+    blocked_head = ("Blocked split & ", "blocked 5-fold split (the same people; test = a 20-sample stretch of every "
+                    "recording that was not in training); ") if e7 else ("", "")
+    table = ("\\begin{table*}[t]\n\\centering\n\\caption{Accuracy (\\%, mean $\\pm$ std) of the same classifiers "
+             "under three protocols: random 80:20 split (5 seeds; the protocol of~\\cite{rayeed2023bdsl47}); "
+             + blocked_head[1] + "leave-subjects-out (LSO; 10 folds, test people never seen). F1 = macro F1 under "
+             "LSO. $^\\dagger$The application's classifier (the application also trains on mirrored copies, Table~\\ref{tab:ablation}).}\n\\label{tab:protocols}\n\\small\n"
+             "\\begin{tabular}{ll" + "c" * (4 if e7 else 3) + "}\n\\toprule\n"
+             "Classifier & Features & Random split & " + blocked_head[0] + "LSO (unseen signers) & LSO macro F1"
+             " \\\\\n\\midrule\n" + "".join(rows[:5]) + "\\midrule\n" + "".join(rows[5:]) +
              "\\bottomrule\n\\end{tabular}\n\\end{table*}\n")
     c.write_tex("e1_protocols", macros, [table])
 
@@ -163,9 +176,9 @@ def report_e3():
     letter_digit = sum(off[a, b] for a in c.LETTERS for b in c.DIGITS) + sum(off[a, b] for a in c.DIGITS for b in c.LETTERS)
     macros["shareLetterDigit"] = c.pct(letter_digit / off.sum())
     table = ("\\begin{table}[t]\n\\centering\n\\caption{The most confused letter pairs. \\emph{LSO conf.}: share "
-             "of the pair's test samples given the other letter (app model, unseen signers). \\emph{New person}: "
+             "of the pair's test samples given the other letter (MLP + shape features, unseen signers). \\emph{New person}: "
              "binary classifier for the pair, trained on 9 alphabet subjects, tested on the 10th. \\emph{Same person}: "
-             "trained on the first 50 samples of one subject, tested on the rest of that subject's samples "
+             "trained on the first 50 samples of one subject, tested on that subject's later samples "
              "(accuracy \\%, mean $\\pm$ std over 10 subjects; chance = 50\\%).}\n\\label{tab:pairs}\n\\small\n"
              "\\begin{tabular}{lccc}\n\\toprule\nPair & LSO conf. & New person & Same person \\\\\n\\midrule\n"
              + "".join(rows) + "\\bottomrule\n\\end{tabular}\n\\end{table}\n")
@@ -179,7 +192,8 @@ def report_e4():
         return
     folds = r["folds"]
     methods = [("letters", "Letters only (no dictionary)"), ("exact", "Exact dictionary lookup"),
-               ("edit", "Edit-distance matching"), ("channel", "Look-alike decoding (ours)"),
+               ("edit", "Edit-distance matching"), ("app", "Look-alike score, as in the application"),
+               ("channel", "Look-alike score + edit distance (ours)"),
                ("likelihood", "\\quad likelihood form $P(\\hat{s}\\mid s)$"),
                ("oracle", "\\quad with test-signer rates (oracle)")]
 
@@ -199,13 +213,17 @@ def report_e4():
                 macros[f"word{m.capitalize()}{setting.capitalize()}{rank}"] = c.pct(np.mean(vals(setting, m, k)))
     for setting in ("token", "type"):
         S = setting.capitalize()
-        macros[f"pChanExact{S}"] = pval(c.wilcoxon(vals(setting, "channel", "top1"), vals(setting, "exact", "top1")))
-        macros[f"pChanEdit{S}"] = pval(c.wilcoxon(vals(setting, "channel", "top1"), vals(setting, "edit", "top1")))
-        macros[f"nChanBetter{S}"] = str(sum(a > b for a, b in zip(vals(setting, "channel", "top1"),
-                                                                  vals(setting, "exact", "top1"))))
+        macros[f"pAppExact{S}"] = pval(c.wilcoxon(vals(setting, "app", "top1"), vals(setting, "exact", "top1")))
+        for other, O in (("exact", "Exact"), ("edit", "Edit"), ("app", "App")):
+            for k, K in (("top1", ""), ("top5", "Five")):
+                a, b = vals(setting, "channel", k), vals(setting, other, k)
+                macros[f"pChan{O}{K}{S}"] = pval(c.wilcoxon(a, b))
+                macros[f"nChanBetter{O}{K}{S}"] = str(sum(x > y for x, y in zip(a, b)))
     macros["letterAccWords"] = c.pct(np.mean([folds[f]["letter_acc"] for f in c.FOLDS]))
     macros["nWords"] = f"{r['n_words']:,}".replace(",", "{,}")
     macros["vocabSize"] = f"{r['vocab']:,}".replace(",", "{,}")
+    import words as app_words                                  # the dictionary the decoders search
+    macros["dictSize"] = f"{len(app_words.WordPredictor().entries):,}".replace(",", "{,}")
     table = ("\\begin{table*}[t]\n\\centering\n\\caption{Word accuracy (\\%, mean $\\pm$ std over 10 test signers) "
              "when unseen signers finger-spell " + macros["nWords"] + " words per fold. \\emph{Token}: words drawn "
              "by frequency from the " + macros["vocabSize"] + " most common words; \\emph{type}: drawn uniformly "
@@ -266,9 +284,46 @@ def report_e6():
     c.write_tex("e6_speed", macros)
 
 
+# ----------------------------------------------------------------------------- E7
+def report_e7():
+    r, e1 = c.load_json("e7_recordings"), c.load_json("e1_protocols")
+    if not r or not e1:
+        return
+    nb = r["neighbours"]["norm"]
+    macros = {"adjShare": c.pct(nb["adjacent_share"]), "adjChance": c.pct(nb["chance_share"]),
+              "adjShareRaw": c.pct(r["neighbours"]["raw"]["adjacent_share"]),
+              "distRatio": f"{nb['median_dist_any'] / nb['median_dist_adjacent']:.1f}"}
+    names = {"random": ("OneRandom", "a random half of the samples", "the other half"),
+             "alternate": ("OneAlternate", "every other sample", "the samples in between"),
+             "first_half": ("OneFirstHalf", "the first half of every recording", "the second half")}
+    rows = []
+    for kind, (key, train, test) in names.items():
+        acc = [v["acc"] for v in r["one_person"][kind].values()]
+        macros[f"acc{key}"] = c.pct(np.mean(acc))
+        macros[f"min{key}"], macros[f"max{key}"] = c.pct(np.min(acc)), c.pct(np.max(acc))
+        rows.append(f"One person & {train} & {test} & {pm(acc)} \\\\\n")
+    app = e1["configs"]["mlp_shape|norm"]
+    rnd = [v["acc"] for v in app["random"].values()]
+    blk = [v["acc"] for v in r["blocked"]["mlp_shape|norm"]["blocks"].values()]
+    lso = [v["acc"] for v in app["lso"].values()]
+    rows += ["\\midrule\n",
+             f"All 20 folders & a random 80\\% & the other 20\\% & {pm(rnd)} \\\\\n",
+             f"All 20 folders & 80\\% of every recording & an unseen 20-sample stretch & {pm(blk)} \\\\\n",
+             f"18 folders & all their samples & the 2 held-out folders (LSO) & {pm(lso)} \\\\\n"]
+    macros.update(accAppRand=c.pct(np.mean(rnd)), accAppBlock=c.pct(np.mean(blk)), accAppLso=c.pct(np.mean(lso)))
+    table = ("\\begin{table}[t]\n\\centering\n\\caption{Where the random-split accuracy comes from (MLP + shape "
+             "features; accuracy \\%, mean $\\pm$ std). Top: models trained on one alphabet subject and tested on the same "
+             "subject (10 subjects, 37 letters). Bottom: all 47 signs; the blocked split leaves out 2 samples on "
+             "each side of the test stretch.}\n\\label{tab:recording}\n\\small\n"
+             "\\setlength{\\tabcolsep}{3pt}\n\\begin{tabular}{p{1.45cm}p{2.25cm}p{2.0cm}c}\n\\toprule\n"
+             "People & Trained on & Tested on & Accuracy \\\\\n\\midrule\n" + "".join(rows) +
+             "\\bottomrule\n\\end{tabular}\n\\end{table}\n")
+    c.write_tex("e7_recordings", macros, [table])
+
+
 def main():
     report_dataset()
-    for f in (report_e1, report_e2, report_e3, report_e4, report_e5, report_e6):
+    for f in (report_e1, report_e2, report_e3, report_e4, report_e5, report_e6, report_e7):
         f()
     c.log("report: wrote " + ", ".join(p.name for p in sorted(c.GENERATED.glob("*.tex"))))
 

@@ -19,11 +19,12 @@
 \input{generated/e4_words}
 \input{generated/e5_personal}
 \input{generated/e6_speed}
+\input{generated/e7_recordings}
 
 \begin{document}
 
-\title{Unseen Signers and Look-Alike Letters:\\ Re-evaluating Landmark-Based Bangla Fingerspelling\\
-and Decoding Words from Confusable Signs}
+\title{Landmark-Based Bangla Fingerspelling for New Users:\\ Near-Copy Samples, Unseen Signers,\\
+and Decoding Words from Look-Alike Signs}
 
 \author{\IEEEauthorblockN{Abdullah Al Rifat}
 \IEEEauthorblockA{\textit{[Affiliation --- fill in]}\\
@@ -34,18 +35,22 @@ and Decoding Words from Confusable Signs}
 
 \begin{abstract}
 Recognisers for Bangla Sign Language (BdSL) fingerspelling that classify MediaPipe hand landmarks report
-accuracies close to 97\% on the public BdSL47 dataset. These results come from random train/test splits in
-which the same signers appear on both sides. We re-evaluate six classifiers with a leave-subjects-out protocol
-and find that accuracy on signers never seen in training is \dropMin--\dropMax{} percentage points lower; the
-best model reaches \bestLsoAcc\%. Errors concentrate on fist-like hand shapes: for the most confused letter
-pair (\topPair) even a classifier trained on the same person's own samples is right only \topPairSame\% of the
-time, so the 21 landmarks themselves do not separate these signs. Because people spell words, not isolated
-letters, we decode words with a look-alike-aware score that weights each dictionary word by how often each
-recognised letter was, for a held-out signer, actually another letter. For unseen signers spelling frequent
-words this raises top-1 word accuracy from \wordExactTokenTopOne\% (exact lookup) and \wordEditTokenTopOne\%
-(edit distance) to \wordChannelTokenTopOne\%. Five of a new user's own samples per sign raise letter accuracy
-from \persZero\% to \persFiveWTen\%. The complete system runs in a web browser in real time and is released as
-open source together with scripts that reproduce every number in this paper.
+accuracies close to 97\% on the public BdSL47 dataset, measured with random train/test splits. We show that
+such splits overstate the accuracy a new user can expect, for two reasons. First, neighbouring samples of a
+recording are near-copies: for \adjShare\% of the samples, the closest sample of the same sign and person is
+the one recorded directly before or after it (\adjChance\% expected by chance), and testing on an unseen
+stretch of every recording costs \blockDropMin--\blockDropMax{} percentage points. Second, and more
+importantly, a signer never seen in training costs another \peopleDropMin--\peopleDropMax{} points: across
+six classifiers, accuracy on unseen signers is \dropMin--\dropMax{} points below the random-split figure,
+and the best model, an MLP with hand-shape features, reaches \accLsoMlpShapeNorm\%. The most confused
+letters are separated poorly even by a classifier trained on the same person's earlier samples. Because users
+spell words, we also evaluate decoding words from the recognised signs. For unseen signers spelling frequent
+words, matching against a dictionary raises top-1 word accuracy from \wordExactTokenTopOne\% (exact lookup) to
+\wordChannelTokenTopOne\% with our look-alike score completed by edit distance; confusion rates from another
+signer add little over plain edit distance (\wordEditTokenTopOne\%), whereas the test signer's own rates would
+allow \wordOracleTokenTopOne\%. Five own samples per sign raise letter accuracy for a new signer from
+\persZero\% to \persFiveWTen\%. The system runs in real time in a web browser and is released as open source,
+together with scripts that reproduce every number in this paper.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -63,23 +68,22 @@ remove most information about a person's appearance, and a small classifier on t
 
 The accuracies reported for BdSL47 are high: 93.65--96.99\% for six classical models and an F1 score of
 97.84\% for a neural network~\cite{rayeed2023bdsl47}. They were obtained with a random 80:20 split (and
-10-fold cross-validation), so samples of every signer are both in the training and the test set. A real user,
-however, is a new person. When we built a webcam application on the same data, live accuracy on new hands
+10-fold cross-validation), so samples of every signer, and neighbouring samples of the same recording, are
+in both the training and the test set. A real user, however, is a new person making new recordings. When we built a webcam application on the same data, live accuracy on new hands
 was clearly lower than these figures suggested, and some letters were confused all the time. This paper
-measures how large this gap is, where it comes from, and what can be done about it at the level that matters
-to the user: whole words.
+measures how large this gap is, where it comes from, and what can be done about it, including at the level
+that matters to the user: whole words.
 
 \textbf{Contributions.}
 \begin{enumerate}
-\item A signer-independent re-evaluation of BdSL47 with six classifiers and two landmark representations.
-Holding out signers lowers accuracy by \dropMin--\dropMax{} points compared with a random split
-(Section~\ref{sec:protocols}).
-\item An analysis of the remaining errors. The most confused letter pairs are fist-like hand shapes that a
-same-person classifier also fails to separate, which points to a limit of the landmark representation rather
-than of the training data (Section~\ref{sec:confusions}).
-\item A look-alike-aware word decoder for BdSL fingerspelling. It handles the many-to-one mapping from Bangla
-letters to signs and uses confusion rates measured on a held-out signer. It is evaluated against exact
-dictionary lookup and edit-distance matching on unseen signers (Section~\ref{sec:words}).
+\item A re-evaluation of BdSL47 with six classifiers, two landmark representations and three protocols,
+which separates the two effects behind the random-split scores: near-copies of neighbouring samples, and
+seeing the same people (Sections~\ref{sec:protocols} and~\ref{sec:recording}).
+\item An analysis of the remaining errors on unseen signers, including whether the most confused letter pairs
+can be separated with the person's own data (Section~\ref{sec:confusions}).
+\item An evaluation of decoding words from confusable signs for unseen signers: exact lookup, edit distance,
+and a look-alike score that uses measured confusion rates and handles the many-to-one mapping from Bangla
+letters to signs (Section~\ref{sec:words}).
 \item A personalisation curve: how many own samples a new signer must record (Section~\ref{sec:personal}).
 \item An open-source, browser-based real-time implementation, and scripts that regenerate every number,
 table and figure in this paper from the public data (Section~\ref{sec:system}).
@@ -93,6 +97,15 @@ random-split results quoted above. Ahmed and Syfullah~\cite{ahmed2026deployable}
 38-sign image dataset from 36 participants and report that holding out 6 signers lowers the accuracy of their
 image model from 96.37\% (stratified split) to 85.18\%. We study the same question for landmark-based models
 on BdSL47, where, to our knowledge, no signer-independent results have been published.
+
+\textbf{Evaluation with dependent samples.} When training and test samples are not independent, for example
+near-identical samples of the same recording, a random split leaks information from training into test and
+overstates accuracy. Kapoor and Narayanan~\cite{kapoor2023leakage} include both duplicates in a dataset and
+non-independence between training and test samples, such as samples of the same people on both sides, in
+their taxonomy of leakage in machine-learning-based science. For data with temporal or grouped structure,
+Roberts et al.~\cite{roberts2017crossvalidation} recommend blocked cross-validation, in which whole blocks or
+groups are held out. Our blocked and leave-subjects-out protocols apply this to recording order and to
+signers.
 
 \textbf{From signs to Bangla text.} Bangla has more written characters than there are hand signs, and vowels
 change form inside words (the dependent vowel signs, \emph{kar}). Rahaman et al.~\cite{rahaman2020bangla}
@@ -148,9 +161,15 @@ inputs. The application uses the MLP with shape features and mirroring
 
 \subsection{Evaluation protocols}
 \emph{Random split}: five stratified 80:20 splits of all samples, as in~\cite{rayeed2023bdsl47}.
-\emph{LSO}: the 10 folds described in Section~\ref{sec:data}; we report the mean and standard deviation over
-folds and compare configurations with the two-sided Wilcoxon signed-rank test over the 10 folds
-\cite{wilcoxon1945individual}.
+\emph{Blocked split}: every sign file holds about 100 samples of one person in recording order. Fold $j$
+($j = 0 \dots 4$) tests on samples $20j$ to $20j+19$ of every file and trains on the rest, leaving out the
+2 samples on each side of the test block. The people are the same as in training, but the test stretch of
+each recording is not.
+\emph{LSO}: the 10 folds described in Section~\ref{sec:data}.
+\emph{One person}: a model trained on half of one alphabet subject's samples and tested on the other half
+(a random half, every other sample, or the first half of each recording).
+We report the mean and standard deviation over folds and compare configurations with the two-sided Wilcoxon
+signed-rank test over the 10 LSO folds~\cite{wilcoxon1945individual}.
 
 \subsection{From recognised signs to words}
 \label{sec:decoder}
@@ -159,9 +178,9 @@ make: each consonant and each vowel to its sign, a dependent vowel sign (\emph{k
 (\bn{ি} $\to$ \bn{ই}), the units \bn{ক্ষ}, \bn{য়}, \bn{ড়}, \bn{ঢ়} to their own signs, while the virama, visarga
 and zero-width joiners are not signed. Because one sign stands for several letters, a sign sequence is
 ambiguous (\bn{ব/ভ}+\bn{আ}+\bn{ল}+\bn{ও} can only be \bn{ভালো} in the dictionary, but other sequences have
-several readings). We use a list of \vocabSize{} frequent Bangla words drawn from a 30{,}000-word list derived
-from OpenSubtitles~\cite{lison2016opensubtitles} word counts~\cite{dave2018frequencywords}, keeping only
-words that can be spelled with the 47 signs.
+several readings). The dictionary holds the \dictSize{} most frequent Bangla words of a word-count list
+derived from OpenSubtitles~\cite{lison2016opensubtitles,dave2018frequencywords} that can be spelled with the
+47 signs, with their counts.
 
 \textbf{Decoders.} Let $\hat{s}_1 \dots \hat{s}_n$ be the recognised signs and $w$ a dictionary word with sign
 sequence $s_1 \dots s_n$ and corpus count $f(w)$.
@@ -176,14 +195,179 @@ Our \emph{look-alike decoder} scores
 where $R(s \mid \hat{s})$ is the fraction of a held-out validation signer's samples recognised as
 $\hat{s}$ that were really sign $s$. Only rates of at least 0.1 are kept (the diagonal always, at least 0.01),
 and $R(\hat{s}\mid\hat{s}) = 1$ for signs that have no look-alike, so the decoder falls back to exact lookup
-where the recogniser is reliable. We also test the textbook noisy-channel form~\cite{kernighan1990spelling}
-that replaces $R(s \mid \hat{s})$ by $P(\hat{s} \mid s)$, and an oracle that measures $R$ on the test signer.
-If no word has a non-zero score, the decoder falls back to edit distance. The top-5 list shown to the user
-contains the best exact-length words followed by longer words that start with the same letters.
+where the recogniser is reliable. In the application, the five suggestions are the best words of the same
+length followed by longer words that start with the same signs (useful while a word is still being spelled),
+and if no word has a non-zero score the recognised letters are typed as they are, so that names can be
+spelled. For complete words we also evaluate the score \emph{completed by edit distance}: if no word has a
+non-zero score, the closest word by edit distance is chosen, and free places in the top-5 list are filled
+with the closest words by edit distance instead of longer words. We also test the textbook noisy-channel
+form~\cite{kernighan1990spelling}, which replaces $R(s \mid \hat{s})$ by $P(\hat{s} \mid s)$, and an
+oracle that measures $R$ on the test signer itself.
+
+\textbf{Word simulation.} The word experiments use the 10 alphabet subjects. In fold $i$, the application's
+model (MLP with shape features and mirroring) is trained on 8 subjects; subject $i+1$ is the validation signer
+from which $R$ is measured, and subject $i$ spells \nWords{} test words. Every sign of a test word is replaced
+by a randomly chosen real sample of subject $i$ for that sign, which the model then classifies. Test words are
+drawn from the \vocabSize{} most frequent dictionary words, either in proportion to their counts
+(\emph{token}: what people type most) or uniformly (\emph{type}); all decoders search the whole dictionary.
+
+\textbf{Personalisation.} In every LSO fold, the first $k$ samples of every sign of the two held-out subject
+folders are added to the training data, counted once or ten times, and the model (with mirroring) is tested
+on their samples from position 50 on, which are never used for training.
 
 % =====================================================================================================
 \section{Results}
-\RESULTS
+\label{sec:results}
+
+\subsection{Random splits overestimate accuracy on new people}
+\label{sec:protocols}
+\input{generated/e1_protocols_table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_protocols}
+\caption{(a) Accuracy of the same classifiers under the three protocols (mean and standard deviation over
+splits). (b) Accuracy of the MLP with shape features on each held-out fold; the lines mark the means of the
+three protocols.}
+\label{fig:protocols}
+\end{figure*}
+
+With a random split our numbers agree with those of the dataset article, e.g.\ \accRandKnnRaw\% for $k$-NN
+(article: 96.40\%), \accRandRfRaw\% for the random forest (96.84\%), \accRandSvmRaw\% for the SVM (93.65\%)
+and \accRandLrRaw\% for logistic regression (82.60\%)~\cite{rayeed2023bdsl47}. Our pipeline therefore
+reproduces the published setting (Table~\ref{tab:protocols}, Fig.~\ref{fig:protocols}).
+
+On signers never seen in training, every classifier loses \dropMin--\dropMax{} points. The ranking changes as
+well: $k$-NN, above 95\% under a random split (\accRandKnnRaw\% and \accRandKnnNorm\%), is the worst on new
+people (\accLsoKnnRaw\% and \accLsoKnnNorm\%), and
+logistic regression, the weakest model under a random split, loses the least. The best model on new people
+is the MLP with shape features (\accLsoMlpShapeNorm{} $\pm$ \sdLsoMlpShapeNorm\%), and its accuracy depends
+strongly on who is held out: from \minLsoMlpShapeNorm\% to \maxLsoMlpShapeNorm\% (Fig.~\ref{fig:protocols}b).
+Wrist normalisation raises the accuracy on new people for all five classifiers, most for the random forest
+(\accLsoRfRaw\% $\to$ \accLsoRfNorm\%) and $k$-NN (\accLsoKnnRaw\% $\to$ \accLsoKnnNorm\%), while the
+random-split scores move by only a few points and partly downwards (SVM: \accRandSvmRaw\% $\to$
+\accRandSvmNorm\%). This suggests that the image-relative coordinates let a model use where in the image a
+person holds the hand, which helps within a recording but not for a new person.
+
+\subsection{Near-copies within a recording}
+\label{sec:recording}
+\input{generated/e7_recordings_table}
+
+Part of the random-split accuracy comes from the order in which the samples were recorded. For
+\adjShare\% of all samples, the closest sample of the same sign and subject folder (in wrist-normalised
+features) is the one recorded directly before or after it, against \adjChance\% expected if the order were
+random (\adjShareRaw\% with the CSV coordinates); and the median distance between neighbouring samples is
+\distRatio{} times smaller than between any two samples of the same sign and person. Neighbouring samples
+are therefore near-copies, as consecutive video frames would be.
+
+Table~\ref{tab:recording} shows what this means for evaluation. A model trained on half of one person's
+samples is almost perfect on the other half if the halves are mixed: \accOneRandom\% for a random half and
+\accOneAlternate\% for every other sample. Trained on the first half of every recording, the same model
+recognises only \accOneFirstHalf\% of the second half (\minOneFirstHalf--\maxOneFirstHalf\% across people):
+later samples of a recording differ systematically from earlier ones, and a random split hides this. With the data of all 20
+folders, the blocked split costs \blockDropMin--\blockDropMax{} points compared with the random split
+(Table~\ref{tab:protocols}); the MLP with shape features still reaches \accBlockMlpShapeNorm\% on an unseen
+stretch of a known person's recording. Holding out the person costs much more: for \nPeopleGapLarger{} of
+the \nConfigs{} settings, the step from the blocked split to LSO (\peopleDropMin--\peopleDropMax{} points) is
+larger than the step from the random to the blocked split. $k$-NN on the CSV coordinates is the most affected
+by near-copies (\accRandKnnRaw\% $\to$ \accBlockKnnRaw\%), as expected for a method that labels a sample by
+its closest training samples. Blocking can also make the
+test harder than intended when the blocks differ systematically~\cite{roberts2017crossvalidation}; the
+blocked numbers are therefore a conservative estimate for a known person, and LSO is the relevant protocol
+for a new user.
+
+\subsection{Shape features and mirroring}
+\label{sec:ablation}
+\input{generated/e2_ablation_table}
+
+Shape features raise the accuracy on unseen signers from \ablBase\% to \ablShape\% (better in
+\nShapeBetter{} of 10 folds, $p = \pShape$; Table~\ref{tab:ablation}). Mirrored training copies change
+little for the right-handed test signers (\ablShape\% $\to$ \ablShapeMirror\%, $p = \pMirrorRight$), but
+they are essential for left-handed users. When the test hands are flipped, the coordinate-only MLP falls to
+\ablBaseLeft\%. With shape features it keeps \ablShapeLeft\%, because the joint angles and distances among
+them do not change under mirroring. With mirrored copies the model reaches \ablShapeMirrorLeft\% ($p = \pMirrorLeft$),
+practically the same as for right hands.
+
+\subsection{Which signs are confused}
+\label{sec:confusions}
+\input{generated/e3_confusions_table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_confusion}
+\caption{Confusion matrix of the MLP with shape features on unseen signers (rows normalised; square-root
+colour scale). The red lines separate letters (0--36) from digits (37--46).}
+\label{fig:confusion}
+\end{figure}
+
+Errors are concentrated on a few signs (Fig.~\ref{fig:confusion}). The signs recognised worst on new people
+are \worstSigns; the best are \bestSigns. The most frequent single confusion is \topConfusion{}
+(\topConfusionRate\% of its samples), and \shareLetterDigit\% of all errors are between a letter and a digit.
+
+Table~\ref{tab:pairs} looks at the most confused letter pairs. For \topPair{}, which are confused in
+\topPairRate\% of cases, a classifier trained on other people is at chance level (\topPairNew\%), while one
+trained on the same person's earlier samples reaches \topPairSame\% (\topPairSameMin--\topPairSameMax\%
+across people). This suggests that signers form these two signs differently, so that what separates them is
+specific to the person.
+For the other five pairs, the person's own earlier samples are at most a few points better than other
+people's samples, and for \bn{ও}--\bn{ক} they are clearly worse; all scores stay well below 100\%. For these
+pairs, more samples of the same kind are unlikely to remove the confusion. The decoder in
+Section~\ref{sec:words} uses word context instead.
+
+\subsection{From letters to words}
+\label{sec:words}
+\input{generated/e4_words_table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_words}
+\caption{Frequent words (drawn by corpus frequency) spelled by unseen signers: share of words decoded
+correctly (top-1) and among the five suggestions (top-5); mean and standard deviation over 10 test signers.}
+\label{fig:words}
+\end{figure}
+
+In this simulation the recogniser is right on \letterAccWords\% of the test signers' letter samples, and the
+signs of a whole word are all right for only \wordLettersTokenTopOne\% of frequent words (Table~\ref{tab:words}). Exact lookup is
+slightly worse than the letters themselves (\wordExactTokenTopOne\%), because a correct sign sequence can
+still stand for several words. The look-alike score as used in the application raises top-1 accuracy to
+\wordAppTokenTopOne\% ($p = \pAppExactToken$ against exact lookup); it can only repair confusions that the
+validation signer also made, and when no word fits, it types the letters.
+
+Matching against the dictionary despite errors matters most. Edit distance reaches \wordEditTokenTopOne\%
+top-1 and \wordEditTokenTopFive\% top-5 on frequent words. The look-alike score completed by edit distance
+reaches \wordChannelTokenTopOne\% and \wordChannelTokenTopFive\%. This is not significantly different from
+plain edit distance for frequent words (top-1: better in \nChanBetterEditToken{} of 10 folds,
+$p = \pChanEditToken$), and slightly better for words drawn uniformly from the vocabulary
+(\wordChannelTypeTopOne\% vs.\ \wordEditTypeTopOne\% top-1, better in \nChanBetterEditType{} of 10 folds,
+$p = \pChanEditType$; top-5 \wordChannelTypeTopFive\% vs.\ \wordEditTypeTopFive\%, $p = \pChanEditFiveType$).
+The textbook likelihood form $P(\hat{s} \mid s)$ gives practically the same results as $R(s \mid \hat{s})$.
+
+Confusion rates measured on \emph{another} signer thus add little. Rates measured on the test signer, however,
+raise top-1 accuracy to \wordOracleTokenTopOne\% and top-5 to \wordOracleTokenTopFive\%. This oracle is an
+upper bound, because its rates come from the same samples that form the test words, but it agrees with
+Section~\ref{sec:confusions}: which letters a person confuses is largely specific to that person. Measuring a
+user's own confusion rates, for example while they record personalisation samples, is therefore the most
+promising way to improve word decoding.
+
+\subsection{Personalisation}
+\label{sec:personal}
+\input{generated/e5_personal_table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_personal}
+\caption{Accuracy on unseen signers' later samples after adding $k$ of their earlier samples per sign to
+the training data (mean $\pm$ standard deviation over 10 folds).}
+\label{fig:personal}
+\end{figure}
+
+Without own samples, the model (with mirrored copies) is right on \persZero\% of the new signers' later
+samples. A single own sample per sign raises this to \persOneWOne\%, five samples counted ten times to
+\persFiveWTen\% ($p = \pFiveWTen$ against none), and 50 samples to \persFiftyWTen\%
+(Table~\ref{tab:personal}, Fig.~\ref{fig:personal}). Counting the own samples ten times helps a little at
+every $k$, and the spread across people shrinks. For comparison, a model trained only on a person's first 50
+samples per sign reaches \accOneFirstHalf\% on the alphabet (Table~\ref{tab:recording}). Other people's data
+and the user's own samples are therefore better together than either alone.
 
 % =====================================================================================================
 \section{The Application}
@@ -193,10 +377,11 @@ landmarks in every camera frame; the frame is mirrored \emph{before} detection, 
 feature extraction and the MLP were ported to JavaScript; the trained weights are exported to a
 \webModelKB{} KB JSON file, and automated tests check that the JavaScript and Python implementations give the
 same outputs. A sign is accepted when at least 7 of the last 10 frames agree with a mean confidence of at
-least 0.6, and it is typed after it has been held for one second. Lowering the hand for 1.2~s ends the
-current word: the look-alike decoder (Section~\ref{sec:decoder}) turns the signed letters into the most likely
-word and shows the five best candidates, which can be picked with one tap or key press. Digits are typed
-directly. The finished message is shown in a conversation view and can be read aloud with the browser's
+least 0.6, and it is typed after it has been held for one second. While a word is being spelled, five
+suggestions from the look-alike score (Section~\ref{sec:decoder}) can be picked with one tap or key press;
+lowering the hand for 1.2~s ends the word with the best-scoring dictionary word, or with the letters as signed
+if no word fits. The edit-distance completion evaluated in Section~\ref{sec:words} is not yet part of the
+application. Digits are typed directly. The finished message is shown in a conversation view and can be read aloud with the browser's
 speech synthesis; the hearing partner can answer by typing or by speaking (browser speech recognition for
 Bangla). Users can also store frequent phrases and teach their own one-hand signs for whole words, which are
 matched by nearest neighbour in the standardised shape-feature space.
@@ -218,17 +403,32 @@ people; one gender--age combination appears in both parts. If those folders are 
 letters can be in training while their digits are tested, which would make our LSO numbers slightly optimistic.
 \emph{Word simulation.} In Section~\ref{sec:words} every letter of a word is an independent real sample of the
 test signer. Real spelling also produces repeated, missed or transitional letters, which the substitution-only
-look-alike score does not model (the edit-distance fallback partly does). All test words are in the
-dictionary, and word frequencies come from film subtitles, not from signers.
+look-alike score does not model (the edit-distance completion partly does). All test words are in the
+dictionary, so the simulation does not show the cost of replacing an unknown word, such as a name, by a
+dictionary word; this is why the application types the letters when no word fits. Word frequencies come
+from film subtitles, not from signers.
 \emph{Personalisation.} Calibration and test samples come from the same recording session, so
 Section~\ref{sec:personal} is an optimistic estimate of recording oneself on another day.
 \emph{Users.} We did not evaluate the system with Deaf signers. Such a study, with informed consent and
 ethics approval, is the most important next step.
 \emph{Tuning.} Classifiers use standard settings without per-protocol tuning; our conclusions concern the
 gap between protocols and the effect of decoding, not the best possible accuracy.
+\emph{Statistics.} With 10 folds, the smallest possible two-sided $p$-value of the Wilcoxon signed-rank test
+is about 0.002, and we did not correct for the number of tests.
 
 \section{Conclusion}
-\CONCLUSION
+Random-split scores on BdSL47 measure how well a model recognises near-copies of samples it has seen, from
+people it has seen. Testing on unseen stretches of the recordings costs \blockDropMin--\blockDropMax{} points,
+and testing on unseen signers \dropMin--\dropMax{} points; on a new signer, the best landmark model we tested
+recognises \accLsoMlpShapeNorm\% of the signs, with large differences between people. We therefore recommend
+reporting leave-subjects-out results on BdSL47; our fold definitions are part of the released code.
+
+For a typing aid, many letter errors can be recovered. Matching the recognised signs against a dictionary
+decodes \wordChannelTokenTopOne\% of frequent words correctly for unseen signers and lists
+\wordChannelTokenTopFive\% among five suggestions, and a few own samples per sign improve the recogniser
+further. Confusion rates measured on another signer add little to plain edit distance, while the user's own
+rates would add much more. Measuring each user's look-alike letters during a short enrolment, and a study
+with Deaf signers, are therefore the next steps.
 
 \section*{Ethics Statement}
 This work uses only the public BdSL47 dataset~\cite{rayeed2023bdsl47}, which its authors collected with written

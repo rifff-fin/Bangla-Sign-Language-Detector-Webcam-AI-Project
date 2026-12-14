@@ -13,7 +13,11 @@ Decoders (all return the word for the typed letters):
   exact   : most frequent dictionary word with exactly the typed letters (the app before E4)
   edit    : dictionary word with the smallest edit distance, ties by frequency
             (Levenshtein matching, as in earlier Bangla sign-to-text systems)
-  channel : word frequency x look-alike rates (the app now, words.py); edit distance if no word fits
+  app     : word frequency x look-alike rates, exactly as the app (words.py): best exact-length word,
+            nothing if no word fits (the app then types the letters); top-5 = the app's suggestions
+            (exact-length words, then longer words that start with the same signs)
+  channel : the same score, completed by edit distance: if no word fits, the closest word by edit
+            distance; top-5 = exact-length look-alike words, then the closest words by edit distance
   oracle  : like channel, but look-alike rates measured on the test subject itself (upper bound)
   likelihood : variant of channel that uses P(typed | intended) instead of P(intended | typed),
             i.e. the textbook noisy-channel form (Kernighan et al. 1990)
@@ -77,14 +81,17 @@ class FastDecoder:
         exact, longer = self.ranked(typed)
         return [int(i) for i in np.concatenate([exact[:5], longer[:max(0, 5 - len(exact))]])]
 
-    def edit_top(self, typed_batch):
-        """For many typed sequences: indices of the 5 closest words (edit distance, then frequency)."""
+    def exact_ranked(self, typed):
+        return [int(i) for i in self.ranked(typed)[0]]
+
+    def edit_top(self, typed_batch, k=10):
+        """For many typed sequences: indices of the k closest words (edit distance, then frequency)."""
         q = ["".join(chr(65 + x) for x in t) for t in typed_batch]
         out = []
         for start in range(0, len(q), 200):
             dist = cdist(q[start:start + 200], self.strings, scorer=Levenshtein.distance, workers=4)
             for row in dist:
-                out.append([int(i) for i in np.argsort(row, kind="stable")[:5]])
+                out.append([int(i) for i in np.argsort(row, kind="stable")[:k]])
         return out
 
 
@@ -139,20 +146,23 @@ def decode_fold(entries, y_val, p_val, y_test, p_test, seed):
         pick = rng.choice(len(top), N_WORDS, p=probs)
         targets = [top[i] for i in pick]
         typed = [tuple(int(rng.choice(pool[s])) for s in t[0]) for t in targets]
-        edit5 = dec["exact"].edit_top(typed)
-        hit = {k: [0, 0] for k in ("letters", "exact", "edit", "channel", "oracle", "likelihood")}
-        for (signs, word, _), t, e5 in zip(targets, typed, edit5):
+        edits = dec["exact"].edit_top(typed)
+        hit = {k: [0, 0] for k in ("letters", "exact", "edit", "app", "channel", "oracle", "likelihood")}
+        for (signs, word, _), t, e in zip(targets, typed, edits):
             hit["letters"][0] += t == tuple(signs)
             hit["letters"][1] += t == tuple(signs)
-            hit["edit"][0] += entries[e5[0]][1] == word
-            hit["edit"][1] += word in [entries[i][1] for i in e5]
+            hit["edit"][0] += entries[e[0]][1] == word
+            hit["edit"][1] += word in [entries[i][1] for i in e[:5]]
             b = dec["exact"].best(t)
             hit["exact"][0] += b is not None and entries[b][1] == word
             hit["exact"][1] += word in [entries[i][1] for i in dec["exact"].top5(t)]
+            b = dec["channel"].best(t)                      # the app: no word fits -> letters (wrong)
+            hit["app"][0] += b is not None and entries[b][1] == word
+            hit["app"][1] += word in [entries[i][1] for i in dec["channel"].top5(t)]
             for k in ("channel", "oracle", "likelihood"):
-                b = dec[k].best(t)
-                b = b if b is not None else e5[0]           # no word fits -> closest by edit distance
-                five = dec[k].top5(t) or e5
+                exact = dec[k].exact_ranked(t)
+                b = exact[0] if exact else e[0]             # no word fits -> closest by edit distance
+                five = (exact[:5] + [i for i in e if i not in exact[:5]])[:5]
                 hit[k][0] += entries[b][1] == word
                 hit[k][1] += word in [entries[i][1] for i in five]
         res[setting] = {k: {"top1": v[0] / N_WORDS, "top5": v[1] / N_WORDS} for k, v in hit.items()}

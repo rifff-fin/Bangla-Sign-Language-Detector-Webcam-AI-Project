@@ -32,15 +32,21 @@ def fig_protocols():
     r = c.load_json("e1_protocols")
     if not r:
         return
-    cfgs = list(r["configs"].values())
+    e7 = c.load_json("e7_recordings")
+    keys = list(r["configs"])
+    cfgs = [r["configs"][k] for k in keys]
     fig, (a, b) = plt.subplots(1, 2, figsize=(FULL, 2.2), gridspec_kw={"width_ratios": [2.3, 1]})
     x = np.arange(len(cfgs))
-    rnd = [[v["acc"] * 100 for v in cf["random"].values()] for cf in cfgs]
-    lso = [[v["acc"] * 100 for v in cf["lso"].values()] for cf in cfgs]
-    a.bar(x - 0.2, [np.mean(v) for v in rnd], 0.38, yerr=[np.std(v, ddof=1) for v in rnd], color=SKY,
-          label="Random 80:20 split (same people)", error_kw={"lw": 0.6, "capsize": 1.5})
-    a.bar(x + 0.2, [np.mean(v) for v in lso], 0.38, yerr=[np.std(v, ddof=1) for v in lso], color=BLUE,
-          label="Leave-subjects-out (unseen people)", error_kw={"lw": 0.6, "capsize": 1.5})
+    series = [("Random 80:20 split", SKY, [[v["acc"] * 100 for v in cf["random"].values()] for cf in cfgs])]
+    if e7:
+        series.append(("Blocked split (same people, unseen stretch)", ORANGE,
+                       [[v["acc"] * 100 for v in e7["blocked"][k]["blocks"].values()] for k in keys]))
+    series.append(("Leave-subjects-out (unseen people)", BLUE,
+                   [[v["acc"] * 100 for v in cf["lso"].values()] for cf in cfgs]))
+    w = 0.8 / len(series)
+    for i, (label, col, vals) in enumerate(series):
+        a.bar(x + (i - (len(series) - 1) / 2) * w, [np.mean(v) for v in vals], w * 0.95,
+              yerr=[np.std(v, ddof=1) for v in vals], color=col, label=label, error_kw={"lw": 0.5, "capsize": 1})
     a.set_xticks(x, [SHORT[cf["model"]].replace("+", "+\n") for cf in cfgs])
     a.set_ylabel("Accuracy (%)")
     a.set_ylim(0, 100)
@@ -50,20 +56,24 @@ def fig_protocols():
                          ((n_raw + len(cfgs) - 1) / 2, "wrist-normalized")):
         a.annotate(text, xy=(center, 0), xycoords=("data", "axes fraction"), xytext=(0, -24),
                    textcoords="offset points", ha="center", va="top", fontsize=7, color="#444444")
-    a.legend(loc="lower left", frameon=False, ncol=2, bbox_to_anchor=(0, 1.0))
-    a.set_title("(a) Same data, two evaluation protocols", loc="left", y=1.13)
+    a.set_title("(a) Same data and models, three evaluation protocols", loc="left")
     app = r["configs"]["mlp_shape|norm"]
     folds = [app["lso"][f]["acc"] * 100 for f in c.FOLDS]
     b.bar(np.arange(10), folds, 0.7, color=BLUE)
     b.axhline(np.mean([v["acc"] * 100 for v in app["random"].values()]), color=SKY, lw=1, ls="--",
-              label="random split")
+              label="random")
+    if e7:
+        b.axhline(np.mean([v["acc"] * 100 for v in e7["blocked"]["mlp_shape|norm"]["blocks"].values()]),
+                  color=ORANGE, lw=1, ls="-.", label="blocked")
     b.axhline(np.mean(folds), color=BLUE, lw=1, ls=":", label="LSO mean")
     b.set_xticks(np.arange(10), [str(int(f)) for f in c.FOLDS])
     b.set_xlabel("Held-out fold (signer pair)")
     b.set_ylim(0, 100)
-    b.legend(loc="lower left", frameon=False, ncol=2, bbox_to_anchor=(0, 1.0))
-    b.set_title("(b) MLP+shape, per unseen fold", loc="left", y=1.13)
-    fig.tight_layout(w_pad=1.5)
+    b.set_title("(b) MLP+shape: each unseen fold; lines = means", loc="left")
+    fig.tight_layout(w_pad=1.5, rect=(0, 0, 1, 0.9))
+    handles, labels = a.get_legend_handles_labels()
+    fig.legend(handles, labels, loc="upper center", ncol=len(series), frameon=False, bbox_to_anchor=(0.5, 1.0),
+               columnspacing=1.5, handlelength=1.4)
     save(fig, "fig_protocols")
 
 
@@ -93,21 +103,18 @@ def fig_words():
     r = c.load_json("e4_words")
     if not r:
         return
-    methods = [("letters", "Letters\nonly", GREY), ("exact", "Exact\nlookup", SKY), ("edit", "Edit\ndistance", ORANGE),
-               ("channel", "Look-alike\n(ours)", BLUE), ("oracle", "Oracle\nrates", PURPLE)]
+    methods = [("exact", "Exact\nlookup"), ("edit", "Edit\ndistance"), ("app", "Look-alike\n(app)"),
+               ("channel", "Look-alike\n+ edit (ours)"), ("oracle", "Oracle\nrates")]
     fig, ax = plt.subplots(figsize=(COL, 2.1))
     x = np.arange(len(methods))
-    for j, (setting, hatch, off) in enumerate((("token", None, -0.2), ("type", "////", 0.2))):
-        vals = [[r["folds"][f][setting][m]["top1"] * 100 for f in c.FOLDS] for m, _, _ in methods]
-        ax.bar(x + off, [np.mean(v) for v in vals], 0.38, yerr=[np.std(v, ddof=1) for v in vals],
-               color=[col for _, _, col in methods], hatch=hatch, edgecolor="white", linewidth=0,
-               error_kw={"lw": 0.6, "capsize": 1.5}, label="frequent words (token)" if j == 0 else "any word (type)")
-    ax.set_xticks(x, [lab for _, lab, _ in methods])
-    ax.set_ylabel("Words right, top-1 (%)")
+    for j, (k, col, off, label) in enumerate((("top1", BLUE, -0.2, "top-1"), ("top5", SKY, 0.2, "top-5"))):
+        vals = [[r["folds"][f]["token"][m][k] * 100 for f in c.FOLDS] for m, _ in methods]
+        ax.bar(x + off, [np.mean(v) for v in vals], 0.38, yerr=[np.std(v, ddof=1) for v in vals], color=col,
+               error_kw={"lw": 0.6, "capsize": 1.5}, label=label)
+    ax.set_xticks(x, [lab for _, lab in methods])
+    ax.set_ylabel("Frequent words right (%)")
     ax.set_ylim(0, 100)
-    leg = ax.legend(frameon=False, loc="upper left")
-    for h in leg.legend_handles:
-        h.set_facecolor(GREY)
+    ax.legend(frameon=False, loc="lower left", ncol=2, bbox_to_anchor=(0, 1.0))
     save(fig, "fig_words")
 
 
@@ -130,7 +137,7 @@ def fig_personal():
     ax.set_xticks([0] + ks, [str(k) for k in [0] + ks])
     ax.set_xlabel("Own samples per sign added to training ($k$)")
     ax.set_ylabel("Accuracy on new signer (%)")
-    ax.set_ylim(0, 100)
+    ax.set_ylim(40, 100)
     ax.legend(frameon=False, loc="lower right")
     save(fig, "fig_personal")
 
