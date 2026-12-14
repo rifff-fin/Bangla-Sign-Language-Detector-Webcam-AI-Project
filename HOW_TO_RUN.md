@@ -166,13 +166,45 @@ python check_photos.py
 # word guessing demo (letters → Bangla words)
 python words.py --demo
 
-# run all automated tests (expect 34 passed; needs requirements-dev.txt; web tests are skipped without Node.js)
+# run all automated tests (expect 38 passed; needs requirements-dev.txt; web tests are skipped without Node.js)
 python -m pytest tests
 ```
 
 ---
 
-## 6. If something goes wrong
+## 6. Research (the paper)
+
+Everything for the paper is in [research/](research/). The status of each step is in
+[research/README.md](research/README.md). Every number in the paper comes from these scripts.
+
+```powershell
+python -m pip install -r requirements-research.txt   # once: adds matplotlib, rapidfuzz, scipy
+python research/run_all.py                           # all experiments + tables + figures + paper check
+                                                     # (about 1.5-2 hours; skips experiments already done)
+python research/run_all.py --force                   # recompute everything from scratch
+
+# one step at a time
+python research/e1_protocols.py      # random split vs. unseen signers
+python research/e2_ablation.py       # shape features, mirroring, left-handed test
+python research/e3_confusions.py     # confused signs; same person vs. new person (needs E1)
+python research/e4_words.py          # letters -> words for unseen signers
+python research/e5_personal.py       # how many own samples help
+python research/e6_speed.py          # speed and size
+python research/report.py            # results -> LaTeX numbers and tables (research/paper/generated/)
+python research/figures.py           # results -> figures (research/paper/figures/)
+python research/check_paper.py       # every number, reference and citation in the paper is defined
+```
+
+Needs the BdSL47 files in `data/bdsl47/` (`python prepare_bdsl47.py --download` once).
+Results go to `research/results/*.json`.
+
+**Compile the paper:** no LaTeX is installed on this PC. Upload the `research/paper/` folder to
+[Overleaf](https://www.overleaf.com), set *Menu → Compiler → XeLaTeX* (needed for the Bangla font),
+and compile `main.tex`.
+
+---
+
+## 7. If something goes wrong
 
 | Problem | Fix |
 |---|---|
@@ -185,5 +217,7 @@ python -m pytest tests
 | Listen does nothing | Use Chrome or Edge, allow the microphone, check the internet. |
 | `start.bat` closes at once | Run `.\.venv\Scripts\python.exe start.py` in PowerShell to see the error. |
 | Page stays on "Loading…" or says "Could not load" | Start it with `start.bat` / `start.py`. Opening `web/index.html` by double-click does not work. |
+| `research/...py` says "No module named rapidfuzz" (or matplotlib) | `python -m pip install -r requirements-research.txt` |
+| Paper does not compile on Overleaf (font error) | Set the compiler to **XeLaTeX**, and upload the `fonts/` folder inside `research/paper/` too. |
 
 More details and test results: [PROJECT_STATUS.md](PROJECT_STATUS.md).

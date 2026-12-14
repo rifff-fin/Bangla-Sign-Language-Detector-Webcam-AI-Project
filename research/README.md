@@ -32,8 +32,8 @@ test. The paper states this openly.
 ## How to reproduce
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install rapidfuzz matplotlib   # extra packages for research
-.\.venv\Scripts\python.exe research\run_all.py                   # all experiments + tables + figures + check
+.\.venv\Scripts\python.exe -m pip install -r requirements-research.txt   # extra packages for research
+.\.venv\Scripts\python.exe research\run_all.py                          # all experiments + tables + figures + check
 ```
 
 Needs `data/bdsl47/` (run `python prepare_bdsl47.py --download` once). Runs on 6 parallel workers

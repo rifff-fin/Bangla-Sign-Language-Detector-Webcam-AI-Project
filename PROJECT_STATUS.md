@@ -4,6 +4,9 @@ _Last updated: 2026-12-14. Built and tested step by step from [README.md](README
 
 ## Short answer
 
+> 🔬 **Research paper:** the study built on this project (experiments, results, LaTeX draft) is in
+> [research/](research/). Its own status file is [research/README.md](research/README.md).
+
 **The build is done.** Every step in the README that a computer can do is built and tested. A
 trained model for all 47 signs is already in `models/`, so `python app.py` works now.
 
