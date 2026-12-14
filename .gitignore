@@ -3,3 +3,7 @@ __pycache__/
 .pytest_cache/
 data/
 models/
+
+# research: derived data cache and run logs
+research/results/cache/
+research/results/*.log

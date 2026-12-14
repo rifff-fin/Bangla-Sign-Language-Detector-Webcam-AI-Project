@@ -1,0 +1,251 @@
+% Compile with XeLaTeX (Overleaf: Menu -> Compiler -> XeLaTeX). Numbers come from generated/*.tex,
+% written by research/report.py from the experiment results. Do not type result numbers by hand.
+\documentclass[conference]{IEEEtran}
+\usepackage{fontspec}
+\setmainfont{texgyretermes}[Extension=.otf, UprightFont=*-regular, BoldFont=*-bold,
+  ItalicFont=*-italic, BoldItalicFont=*-bolditalic]
+\newfontfamily\bnfont[Path=fonts/, Extension=.ttf, Script=Bengali]{NotoSansBengali-Regular}
+\newcommand{\bn}[1]{{\bnfont #1}}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\input{generated/dataset}
+\input{generated/e1_protocols}
+\input{generated/e2_ablation}
+\input{generated/e3_confusions}
+\input{generated/e4_words}
+\input{generated/e5_personal}
+\input{generated/e6_speed}
+
+\begin{document}
+
+\title{Unseen Signers and Look-Alike Letters:\\ Re-evaluating Landmark-Based Bangla Fingerspelling\\
+and Decoding Words from Confusable Signs}
+
+\author{\IEEEauthorblockN{Abdullah Al Rifat}
+\IEEEauthorblockA{\textit{[Affiliation --- fill in]}\\
+\textit{[City, Country]}\\
+\textit{[e-mail]}}}
+
+\maketitle
+
+\begin{abstract}
+Recognisers for Bangla Sign Language (BdSL) fingerspelling that classify MediaPipe hand landmarks report
+accuracies close to 97\% on the public BdSL47 dataset. These results come from random train/test splits in
+which the same signers appear on both sides. We re-evaluate six classifiers with a leave-subjects-out protocol
+and find that accuracy on signers never seen in training is \dropMin--\dropMax{} percentage points lower; the
+best model reaches \bestLsoAcc\%. Errors concentrate on fist-like hand shapes: for the most confused letter
+pair (\topPair) even a classifier trained on the same person's own samples is right only \topPairSame\% of the
+time, so the 21 landmarks themselves do not separate these signs. Because people spell words, not isolated
+letters, we decode words with a look-alike-aware score that weights each dictionary word by how often each
+recognised letter was, for a held-out signer, actually another letter. For unseen signers spelling frequent
+words this raises top-1 word accuracy from \wordExactTokenTopOne\% (exact lookup) and \wordEditTokenTopOne\%
+(edit distance) to \wordChannelTokenTopOne\%. Five of a new user's own samples per sign raise letter accuracy
+from \persZero\% to \persFiveWTen\%. The complete system runs in a web browser in real time and is released as
+open source together with scripts that reproduce every number in this paper.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Bangla sign language, fingerspelling, signer-independent evaluation, hand landmarks, word decoding,
+accessibility
+\end{IEEEkeywords}
+
+% =====================================================================================================
+\section{Introduction}
+Fingerspelling lets a signer write any word, name or number letter by letter. For Bangla Sign Language
+(BdSL), the public BdSL47 dataset~\cite{rayeed2023bdsl47} made it possible to train such recognisers from
+hand landmarks: 21 three-dimensional key points per hand, detected in a webcam image by MediaPipe
+Hands~\cite{zhang2020mediapipe}. Landmarks are attractive for a practical tool: they are cheap to compute,
+remove most information about a person's appearance, and a small classifier on top runs on any laptop.
+
+The accuracies reported for BdSL47 are high: 93.65--96.99\% for six classical models and an F1 score of
+97.84\% for a neural network~\cite{rayeed2023bdsl47}. They were obtained with a random 80:20 split (and
+10-fold cross-validation), so samples of every signer are both in the training and the test set. A real user,
+however, is a new person. When we built a webcam application on the same data, live accuracy on new hands
+was clearly lower than these figures suggested, and some letters were confused all the time. This paper
+measures how large this gap is, where it comes from, and what can be done about it at the level that matters
+to the user: whole words.
+
+\textbf{Contributions.}
+\begin{enumerate}
+\item A signer-independent re-evaluation of BdSL47 with six classifiers and two landmark representations.
+Holding out signers lowers accuracy by \dropMin--\dropMax{} points compared with a random split
+(Section~\ref{sec:protocols}).
+\item An analysis of the remaining errors. The most confused letter pairs are fist-like hand shapes that a
+same-person classifier also fails to separate, which points to a limit of the landmark representation rather
+than of the training data (Section~\ref{sec:confusions}).
+\item A look-alike-aware word decoder for BdSL fingerspelling. It handles the many-to-one mapping from Bangla
+letters to signs and uses confusion rates measured on a held-out signer. It is evaluated against exact
+dictionary lookup and edit-distance matching on unseen signers (Section~\ref{sec:words}).
+\item A personalisation curve: how many own samples a new signer must record (Section~\ref{sec:personal}).
+\item An open-source, browser-based real-time implementation, and scripts that regenerate every number,
+table and figure in this paper from the public data (Section~\ref{sec:system}).
+\end{enumerate}
+
+% =====================================================================================================
+\section{Related Work}
+\textbf{BdSL datasets and recognition.} BdSL47~\cite{rayeed2023bdsl47} contains 47 one-handed static signs
+(37 alphabet signs and the 10 digits) with MediaPipe key points for every image; its authors report the
+random-split results quoted above. Ahmed and Syfullah~\cite{ahmed2026deployable} recently collected a
+38-sign image dataset from 36 participants and report that holding out 6 signers lowers the accuracy of their
+image model from 96.37\% (stratified split) to 85.18\%. We study the same question for landmark-based models
+on BdSL47, where, to our knowledge, no signer-independent results have been published.
+
+\textbf{From signs to Bangla text.} Bangla has more written characters than there are hand signs, and vowels
+change form inside words (the dependent vowel signs, \emph{kar}). Rahaman et al.~\cite{rahaman2020bangla}
+proposed a Bangla language-modelling algorithm with rules for joint letters and dependent vowels in
+hand-sign-spelled text. BdSpell~\cite{haque2023bdspell} uses dedicated trigger signs and rules to generate
+hidden and compound characters; its authors also describe a glove-based system by Sarker and
+Hoque~\cite{sarker2018intelligent} that matched recognised signs to a word database with Levenshtein
+distance~\cite{levenshtein1966binary}. For American Sign Language, a word-level language model gave a small
+improvement in fingerspelling recognition in the wild~\cite{shi2018asl}. Our decoder is closest in spirit to
+noisy-channel spelling correction~\cite{kernighan1990spelling}: it combines how frequent a word is with how
+likely the observed letters are, given the recogniser's measured confusions.
+
+% =====================================================================================================
+\section{Data}
+\label{sec:data}
+BdSL47~\cite{rayeed2023bdsl47} was recorded with a general-purpose webcam at 640$\times$480 pixels. The
+article reports 10 signers (5 female, 5 male, aged 14--62), written informed consent, and approval by an
+institutional ethics board. For every sign and signer, 100 images were kept, and MediaPipe extracted 21
+landmarks $(x, y, z)$ per image; $x, y$ are normalised to the image size. We use the published keypoint
+files: \nSamples{} samples (\nAlpha{} alphabet, \nDigit{} digit), \minPerSign--\maxPerSign{} per sign and
+subject folder. Several signs stand for more than one letter, e.g.\ \bn{ব/ভ} and \bn{শ/ষ/স}, following
+Table~2 of the dataset article.
+
+\textbf{Subjects.} The keypoint files are organised in one folder per subject, and every folder name states
+gender and age (Table~\ref{tab:subjects}). The alphabet and the digit part list different people under the
+same subject number; only \nSharedMeta{} gender--age combination occurs in both parts. We therefore treat the
+\nSubjectFolders{} folders as separate signers. Fold $i$ of our leave-subjects-out (LSO) protocol holds out
+alphabet subject $i$ and digit subject $i$ together, so every test fold contains all 47 signs and no folder
+is ever on both sides of a split.
+
+\input{generated/dataset_table}
+
+% =====================================================================================================
+\section{Method}
+\label{sec:method}
+\subsection{Landmark features}
+\emph{CSV coordinates} are the 63 numbers as published. \emph{Wrist-normalised} coordinates subtract the
+wrist point and divide by the largest absolute $x$ or $y$ offset (after scaling $x, y, z$ to pixels), so
+that position and distance to the camera no longer matter. \emph{Shape features} add 46 numbers computed
+from the normalised points: the cosine of the angle at each of the 15 finger joints, the spread between the
+4 pairs of neighbouring fingers, the 10 fingertip-to-fingertip distances and the 5 fingertip-to-wrist
+distances, the distances from the thumb tip to 6 points on the palm and fingers (all distances divided by the
+wrist--middle-finger-base length), the direction the hand points (3 numbers) and the palm normal (3 numbers),
+109 numbers in total. \emph{Mirroring} adds a left/right flipped copy of every training sample ($x \mapsto
+-x$), so that left-handed signers are covered.
+
+\subsection{Classifiers}
+We compare $k$-nearest neighbours ($k$=5), an RBF support vector machine, logistic regression, a random
+forest (150 trees), and a multilayer perceptron (MLP; two hidden layers of 256 and 128 ReLU units, Adam,
+L2 penalty $10^{-3}$, early stopping), all from scikit-learn~\cite{pedregosa2011sklearn} with standardised
+inputs. The application uses the MLP with shape features and mirroring
+(\mlpParams{} parameters).
+
+\subsection{Evaluation protocols}
+\emph{Random split}: five stratified 80:20 splits of all samples, as in~\cite{rayeed2023bdsl47}.
+\emph{LSO}: the 10 folds described in Section~\ref{sec:data}; we report the mean and standard deviation over
+folds and compare configurations with the two-sided Wilcoxon signed-rank test over the 10 folds
+\cite{wilcoxon1945individual}.
+
+\subsection{From recognised signs to words}
+\label{sec:decoder}
+\textbf{Spelling a word with BdSL47 signs.} A word is mapped to the sequence of signs a signer would
+make: each consonant and each vowel to its sign, a dependent vowel sign (\emph{kar}) to the sign of its vowel
+(\bn{ি} $\to$ \bn{ই}), the units \bn{ক্ষ}, \bn{য়}, \bn{ড়}, \bn{ঢ়} to their own signs, while the virama, visarga
+and zero-width joiners are not signed. Because one sign stands for several letters, a sign sequence is
+ambiguous (\bn{ব/ভ}+\bn{আ}+\bn{ল}+\bn{ও} can only be \bn{ভালো} in the dictionary, but other sequences have
+several readings). We use a list of \vocabSize{} frequent Bangla words drawn from a 30{,}000-word list derived
+from OpenSubtitles~\cite{lison2016opensubtitles} word counts~\cite{dave2018frequencywords}, keeping only
+words that can be spelled with the 47 signs.
+
+\textbf{Decoders.} Let $\hat{s}_1 \dots \hat{s}_n$ be the recognised signs and $w$ a dictionary word with sign
+sequence $s_1 \dots s_n$ and corpus count $f(w)$.
+\emph{Exact lookup} returns the most frequent $w$ with $s_i = \hat{s}_i$ for all $i$.
+\emph{Edit distance} returns the word whose sign sequence has the smallest Levenshtein
+distance~\cite{levenshtein1966binary} to $\hat{s}$, ties broken by frequency.
+Our \emph{look-alike decoder} scores
+\begin{equation}
+\mathrm{score}(w) = f(w) \prod_{i=1}^{n} R(s_i \mid \hat{s}_i),
+\label{eq:score}
+\end{equation}
+where $R(s \mid \hat{s})$ is the fraction of a held-out validation signer's samples recognised as
+$\hat{s}$ that were really sign $s$. Only rates of at least 0.1 are kept (the diagonal always, at least 0.01),
+and $R(\hat{s}\mid\hat{s}) = 1$ for signs that have no look-alike, so the decoder falls back to exact lookup
+where the recogniser is reliable. We also test the textbook noisy-channel form~\cite{kernighan1990spelling}
+that replaces $R(s \mid \hat{s})$ by $P(\hat{s} \mid s)$, and an oracle that measures $R$ on the test signer.
+If no word has a non-zero score, the decoder falls back to edit distance. The top-5 list shown to the user
+contains the best exact-length words followed by longer words that start with the same letters.
+
+% =====================================================================================================
+\section{Results}
+\RESULTS
+
+% =====================================================================================================
+\section{The Application}
+\label{sec:system}
+The application runs entirely in a web browser. MediaPipe Tasks Vision (JavaScript) detects the hand
+landmarks in every camera frame; the frame is mirrored \emph{before} detection, exactly as in training. The
+feature extraction and the MLP were ported to JavaScript; the trained weights are exported to a
+\webModelKB{} KB JSON file, and automated tests check that the JavaScript and Python implementations give the
+same outputs. A sign is accepted when at least 7 of the last 10 frames agree with a mean confidence of at
+least 0.6, and it is typed after it has been held for one second. Lowering the hand for 1.2~s ends the
+current word: the look-alike decoder (Section~\ref{sec:decoder}) turns the signed letters into the most likely
+word and shows the five best candidates, which can be picked with one tap or key press. Digits are typed
+directly. The finished message is shown in a conversation view and can be read aloud with the browser's
+speech synthesis; the hearing partner can answer by typing or by speaking (browser speech recognition for
+Bangla). Users can also store frequent phrases and teach their own one-hand signs for whole words, which are
+matched by nearest neighbour in the standardised shape-feature space.
+
+\textbf{Speed.} On a laptop CPU (\cpuName), MediaPipe hand landmark detection with the Python package took a
+median of \mpMedian~ms per 640$\times$480 frame (95th percentile \mpPninetyfive~ms), and the classifier took
+\pyMedian~ms in Python (scikit-learn, one sample at a time) and \jsMedian~ms in JavaScript (Node.js). The
+classifier is therefore negligible next to landmark detection, and the system runs in real time on an
+ordinary computer without a GPU. The camera image never leaves the computer; only the optional speech
+recognition uses the browser's online service.
+
+% =====================================================================================================
+\section{Limitations}
+\emph{Scope.} The system recognises static, one-handed fingerspelling and digits. BdSL conversation also
+uses dynamic and two-handed signs, facial expressions and space; this work is a typing aid, not sign language
+translation.
+\emph{Subjects.} The dataset article reports 10 signers, while the folder metadata suggests 20 different
+people; one gender--age combination appears in both parts. If those folders are the same person, that person's
+letters can be in training while their digits are tested, which would make our LSO numbers slightly optimistic.
+\emph{Word simulation.} In Section~\ref{sec:words} every letter of a word is an independent real sample of the
+test signer. Real spelling also produces repeated, missed or transitional letters, which the substitution-only
+look-alike score does not model (the edit-distance fallback partly does). All test words are in the
+dictionary, and word frequencies come from film subtitles, not from signers.
+\emph{Personalisation.} Calibration and test samples come from the same recording session, so
+Section~\ref{sec:personal} is an optimistic estimate of recording oneself on another day.
+\emph{Users.} We did not evaluate the system with Deaf signers. Such a study, with informed consent and
+ethics approval, is the most important next step.
+\emph{Tuning.} Classifiers use standard settings without per-protocol tuning; our conclusions concern the
+gap between protocols and the effect of decoding, not the best possible accuracy.
+
+\section{Conclusion}
+\CONCLUSION
+
+\section*{Ethics Statement}
+This work uses only the public BdSL47 dataset~\cite{rayeed2023bdsl47}, which its authors collected with written
+informed consent and ethics approval. No new data from people were collected. The application processes
+the camera image locally in the browser.
+
+\section*{Data and Code Availability}
+Code, experiment scripts, results and this paper's sources:
+\url{https://github.com/rifff-fin/Bangla-Sign-Language-Detector-Webcam-AI-Project}. BdSL47 is available under
+CC BY 4.0 (Mendeley Data, doi:10.17632/pbb3w3f92y.3).
+
+\section*{Acknowledgment}
+The author used Claude (Anthropic), an AI assistant, to help write the application and experiment code and
+to draft and edit the text of this paper. The author designed the study, checked the code and all results,
+and takes full responsibility for the content of this paper.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}
