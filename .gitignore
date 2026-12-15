@@ -13,3 +13,5 @@ web/personal_model.json
 
 # paper upload package (python research/overleaf_zip.py)
 research/paper_overleaf.zip
+# compiled paper with your own details (not for the public repo)
+research/paper_draft.pdf

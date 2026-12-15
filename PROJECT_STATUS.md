@@ -210,7 +210,7 @@ In the app: **Start camera** → hold a sign ~1 s to add it → lower your hand 
 | `labels.json` | sign id → Bangla letter(s), all 47 |
 | `assets/signs/` | example photo of every sign (BdSL47 paper, Table 2, CC BY 4.0) |
 | `docs/sign_chart_*.png` | the full sign chart pages from the paper |
-| `words.py`, `web/words.js`, `assets/words_bn.txt` | word prediction (30,000 Bangla words from film subtitles, FrequencyWords, MIT) |
+| `words.py`, `web/words.js`, `assets/words_bn.txt` | word prediction (30,000 Bangla words from film subtitles; FrequencyWords word list, CC BY-SA 4.0) |
 | `tests/` | 38 automated tests (fake webcam, Node checks of the web code) |
 
 **Dataset citation:** Rayeed, S.M., Tuba, S.T., Mahmud, H., et al. (2023). *BdSL47: A complete depth-based Bangla sign

@@ -77,7 +77,7 @@ hand landmarks: 21 three-dimensional key points per hand, detected in a webcam i
 Hands~\cite{zhang2020mediapipe}. Landmarks are attractive for a practical tool: they are cheap to compute,
 remove most information about a person's appearance, and a small classifier on top runs on any laptop.
 
-The accuracies reported for BdSL47 are high: 93.65--96.99\% for six classical models and an F1 score of
+The accuracies reported for BdSL47 are high: 93.65--96.99\% for five of six classical models (82.60\% for logistic regression) and an F1 score of
 97.84\% for a neural network~\cite{rayeed2023bdsl47}. They were obtained with a random 80:20 split (and
 10-fold cross-validation), so samples of every signer, and neighbouring samples of the same recording, are
 in both the training and the test set. A real user, however, is a new person making new recordings. When we built a webcam application on the same data, live accuracy on new hands
@@ -134,7 +134,7 @@ proposed a Bangla language-modelling algorithm with rules for joint letters and 
 hand-sign-spelled text. BdSpell~\cite{haque2023bdspell} uses dedicated trigger signs and rules to generate
 hidden and compound characters; its authors also describe a glove-based system by Sarker and
 Hoque~\cite{sarker2018intelligent} that matched recognised signs to a word database with Levenshtein
-distance~\cite{levenshtein1966binary}. For American Sign Language, a word-level language model gave a small
+distance~\cite{levenshtein1966binary}. For American Sign Language, a letter-level language model gave a small
 improvement in fingerspelling recognition in the wild~\cite{shi2018asl}. Our decoder is closest in spirit to
 noisy-channel spelling correction~\cite{kernighan1990spelling}: it combines how frequent a word is with how
 likely the observed letters are, given the recogniser's measured confusions.
@@ -160,7 +160,7 @@ is ever on both sides of a split.
 \input{generated/dataset_table}
 
 \textbf{Second dataset.} To test whether our findings hold beyond BdSL47, we use
-BSL-Static-48~\cite{khan2026bslstatic48}, recorded independently in 2026 by other people (5 volunteers), with
+BSL-Static-48~\cite{khan2026bslstatic48}, published in 2026 and recorded independently by other people (5 volunteers), with
 another camera (1920$\times$1080 photos) and another MediaPipe model (Holistic). It contains the same sign groups
 as BdSL47 plus the visarga (\bn{ঃ}), which we leave out, so that both datasets share the same 47 classes. Its
 authors also provide mirrored copies of every photo; we use only the \bslSamples{} original photos with a

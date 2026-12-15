@@ -10,7 +10,7 @@ import common as c
 LAB = c.labels()
 MODEL_KEY = {"knn": "Knn", "svm": "Svm", "lr": "Lr", "rf": "Rf", "mlp": "Mlp", "mlp_shape": "MlpShape"}
 REP_KEY = {"raw": "Raw", "norm": "Norm"}
-REP_NAME = {"raw": "CSV coordinates", "norm": "wrist-normalized"}
+REP_NAME = {"raw": "CSV coordinates", "norm": "wrist-normalised"}
 
 
 def pm(values, digits=1):
@@ -129,7 +129,7 @@ def report_e2():
     def col(key, field):
         return [cfg[key]["folds"][f][field] for f in c.FOLDS]
 
-    names = [("mlp|mirror=False", "63 normalized coordinates"), ("mlp|mirror=True", "\\quad + mirrored copies"),
+    names = [("mlp|mirror=False", "63 wrist-normalised coordinates"), ("mlp|mirror=True", "\\quad + mirrored copies"),
              ("mlp_shape|mirror=False", "\\quad + shape features"),
              ("mlp_shape|mirror=True", "\\quad + shape features + mirrored copies$^\\dagger$")]
     rows = [f"{label} & {pm(col(k, 'acc'))} & {pm(col(k, 'acc_mirrored'))} \\\\\n" for k, label in names]
@@ -378,8 +378,7 @@ def report_e8():
         macros[f"bslMinLovo{name}"], macros[f"bslMaxLovo{name}"] = c.pct(np.min(lovo)), c.pct(np.max(lovo))
         drops.append(100 * (np.mean(rnd) - np.mean(lovo)))
         label = c.MODEL_NAMES[model] + ("$^\\dagger$" if model == "mlp_shape" else "")
-        short = {"raw": "CSV", "norm": "wrist-n."}[rep]
-        rows.append(f"{label} & {short} & {pm(rnd)} & {pm(lovo)} \\\\\n")
+        rows.append(f"{label} & {REP_NAME[rep]} & {pm(rnd)} & {pm(lovo)} \\\\\n")
     macros["bslDropMin"], macros["bslDropMax"] = f"{min(drops):.1f}", f"{max(drops):.1f}"
     macros["bslRandMin"] = c.pct(min(np.mean([v["acc"] for v in x.values()]) for x in r["random"].values()))
     blk = [v["acc"] for v in r["blocked"]["mlp_shape|norm"].values()]
@@ -421,9 +420,9 @@ def report_e8():
              "(" + macros["bslSamples"] + " original photos of " + macros["bslVolunteers"] + " volunteers, 47 shared signs). "
              "Accuracy \\%, mean $\\pm$ std: random 80:20 split (5 seeds) and leave-one-volunteer-out (LOVO, 5 folds). "
              "$^\\dagger$Application's classifier.}\n\\label{tab:second}\n\\small\n\\setlength{\\tabcolsep}{4pt}\n"
-             "\\begin{tabular}{llcc}\n\\toprule\nClassifier & Features & Random split & LOVO \\\\\n\\midrule\n"
+             "\\resizebox{\\columnwidth}{!}{%\n\\begin{tabular}{llcc}\n\\toprule\nClassifier & Features & Random split & LOVO \\\\\n\\midrule\n"
              + "".join(rows[:5]) + "\\midrule\n" + "".join(rows[5:]) +
-             "\\bottomrule\n\\end{tabular}\n\\end{table}\n")
+             "\\bottomrule\n\\end{tabular}}\n\\end{table}\n")
     c.write_tex("e8_second_dataset", macros, [table])
 
 
@@ -477,7 +476,7 @@ def report_e9():
              "all of BdSL47, tested on all of BSL-Static-48. BSL-Static-48 was not used to design the changes.}\n"
              "\\label{tab:improve}\n\\small\n\\setlength{\\tabcolsep}{3pt}\n\\resizebox{\\columnwidth}{!}{%\n"
              "\\begin{tabular}{lccc}\n\\toprule\n"
-             "Model & BdSL47 & BSL-St.-48 & Cross \\\\\n\\midrule\n" + "".join(rows) +
+             "Model & BdSL47 & BSL-Static-48 & Cross \\\\\n\\midrule\n" + "".join(rows) +
              "\\bottomrule\n\\end{tabular}}\n\\end{table}\n")
     conf_rows = []
     for v, K in (("base", "Base"), ("frame_aug", "Ours")):

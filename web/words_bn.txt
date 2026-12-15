@@ -1,5 +1,7 @@
 # Bangla words + how often they appear in film subtitles (OpenSubtitles 2018).
-# Source: github.com/hermitdave/FrequencyWords (bn_50k.txt, MIT licence). Filtered to words
+# Source: github.com/hermitdave/FrequencyWords by Hermit Dave (bn_50k.txt; the word lists are
+# licensed CC BY-SA 4.0, the FrequencyWords code MIT). This filtered list is shared under
+# CC BY-SA 4.0 too: https://creativecommons.org/licenses/by-sa/4.0/ . Filtered to words
 # that can be finger-spelled with BdSL47 signs. Format: word<TAB>count
 আমি	62498
 না	55643

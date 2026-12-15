@@ -172,7 +172,9 @@ def build_word_list(src, out=WORDS_FILE, keep=30000, min_count=3):
     out.parent.mkdir(parents=True, exist_ok=True)
     with open(out, "w", encoding="utf-8", newline="\n") as f:
         f.write("# Bangla words + how often they appear in film subtitles (OpenSubtitles 2018).\n")
-        f.write("# Source: github.com/hermitdave/FrequencyWords (bn_50k.txt, MIT licence). Filtered to words\n")
+        f.write("# Source: github.com/hermitdave/FrequencyWords by Hermit Dave (bn_50k.txt; the word lists are\n")
+        f.write("# licensed CC BY-SA 4.0, the FrequencyWords code MIT). This filtered list is shared under\n")
+        f.write("# CC BY-SA 4.0 too: https://creativecommons.org/licenses/by-sa/4.0/ . Filtered to words\n")
         f.write("# that can be finger-spelled with BdSL47 signs. Format: word<TAB>count\n")
         for word, count in best:
             f.write(f"{word}\t{count}\n")

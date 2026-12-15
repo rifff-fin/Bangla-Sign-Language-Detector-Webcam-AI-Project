@@ -53,7 +53,7 @@ def fig_protocols():
     a.axvline(4.5, color=GREY, lw=0.5, ls=":")
     n_raw = sum(cf["rep"] == "raw" for cf in cfgs)
     for center, text in (((n_raw - 1) / 2, "CSV coordinates (as published)"),
-                         ((n_raw + len(cfgs) - 1) / 2, "wrist-normalized")):
+                         ((n_raw + len(cfgs) - 1) / 2, "wrist-normalised")):
         a.annotate(text, xy=(center, 0), xycoords=("data", "axes fraction"), xytext=(0, -24),
                    textcoords="offset points", ha="center", va="top", fontsize=7, color="#444444")
     a.set_title("(a) Same data and models, three evaluation protocols", loc="left")
