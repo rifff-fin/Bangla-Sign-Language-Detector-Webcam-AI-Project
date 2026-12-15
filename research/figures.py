@@ -142,8 +142,98 @@ def fig_personal():
     save(fig, "fig_personal")
 
 
+def fig_budget():
+    r = c.load_json("e10_budget")
+    if not r:
+        return
+    fig, ax = plt.subplots(figsize=(COL, 2.1))
+    styles = {5: (SKY, "o"), 10: (GREEN, "s"), 25: (ORANGE, "^"), 0: (BLUE, "D")}
+    for m in r["ms"]:
+        vals = np.array([[r["budget"][f"n={n}|m={m}"][f] * 100 for f in c.FOLDS] for n in r["ns"]])
+        col, mk = styles[m]
+        ax.errorbar(r["ns"], vals.mean(1), yerr=vals.std(1, ddof=1) / np.sqrt(vals.shape[1]), color=col, marker=mk,
+                    ms=3, lw=1,
+                    capsize=1.5, elinewidth=0.5, label=f"{m} samples per sign" if m else "all (about 100) per sign")
+    ax.set_xticks(r["ns"])
+    ax.set_xlabel("Signer pairs in training (alphabet + digit folder)")
+    ax.set_ylabel("Accuracy on new signers (%)")
+    ax.set_ylim(40, 75)
+    ax.legend(frameon=False, loc="lower right")
+    save(fig, "fig_budget")
+
+
+EDGES = [(0, 1), (1, 2), (2, 3), (3, 4), (0, 5), (5, 6), (6, 7), (7, 8), (5, 9), (9, 10), (10, 11), (11, 12),
+         (9, 13), (13, 14), (14, 15), (15, 16), (13, 17), (17, 18), (18, 19), (19, 20), (0, 17)]
+
+
+def fig_forms():
+    r = c.load_json("e8_second_dataset")
+    if not r or "forms" not in r:
+        return
+    ref, far = c.forms_shown(r)
+    signs = ref + far
+    fig, axes = plt.subplots(2, 2 * len(signs), figsize=(FULL, 2.2))
+    fig.subplots_adjust(left=0.03, right=0.99, top=0.9, bottom=0.01, hspace=0.08, wspace=0.05)
+    for j, k in enumerate(signs):
+        for i, (ds, col) in enumerate((("bdsl47", BLUE), ("bsl48", ORANGE))):
+            P = np.array(r["forms"]["shapes"][str(k)][ds]).reshape(21, 3)
+            for v, (cx, view) in enumerate(((0, "palm"), (2, "side"))):
+                ax = axes[i, 2 * j + v]
+                for e in EDGES:
+                    ax.plot(P[list(e), cx], P[list(e), 1], "-", color=col, lw=0.9, solid_capstyle="round")
+                ax.plot(P[0, cx], P[0, 1], "o", color=col, ms=2)
+                ax.set_aspect("equal")
+                ax.set_xlim(-1.2, 1.2)
+                ax.set_ylim(-0.15, 2.35)
+                ax.set_xticks([])
+                ax.set_yticks([])
+                for sp in ax.spines.values():
+                    sp.set_visible(False)
+                if i == 0:
+                    ax.set_title(f"({chr(97 + j)}) {view}", fontsize=7)
+        if j == len(ref) - 1:
+            x = (axes[0, 2 * j + 1].get_position().x1 + axes[0, 2 * j + 2].get_position().x0) / 2
+            fig.add_artist(plt.Line2D([x, x], [0.04, 0.96], color=GREY, lw=0.6, ls="--"))
+    axes[0, 0].set_ylabel("BdSL47", fontsize=7, color=BLUE)
+    axes[1, 0].set_ylabel("BSL-Static-48", fontsize=7, color=ORANGE)
+    save(fig, "fig_forms")
+
+
+def fig_picked():
+    r = c.load_json("e11_picked_words")
+    if not r:
+        return
+    F, ws = r["folds"], [0] + r["ws"]
+    enrol = f"enrol|{r['enrol_k']}"
+
+    def series(kind, metric):
+        names = ["base"] + [f"{kind}|{w}" for w in r["ws"]]
+        return np.array([[metric(F[f][n]) * 100 for f in F] for n in names])
+
+    metrics = (("(a) Letters", lambda x: x["letter_acc"]), ("(b) Frequent words, top-1",
+                                                             lambda x: x["words"]["channel"]["top1"]))
+    fig, axes = plt.subplots(1, 2, figsize=(COL, 1.9), sharey=True)
+    for ax, (title, metric) in zip(axes, metrics):
+        for kind, col, mk, ls, label in (("picked", BLUE, "o", "-", "picked words"),
+                                         ("auto", SKY, "s", "--", "top-1 word, no user action")):
+            v = series(kind, metric)
+            ax.errorbar(ws, v.mean(1), yerr=v.std(1, ddof=1) / np.sqrt(v.shape[1]), color=col, marker=mk, ms=2.5,
+                        lw=1, ls=ls, capsize=1.5, elinewidth=0.5, label=label)
+        e = np.mean([metric(F[f][enrol]) * 100 for f in F])
+        ax.axhline(e, color=ORANGE, lw=0.9, ls=":", label=f"enrolment, {r['enrol_k']} per letter")
+        ax.set_title(title, fontsize=7)
+        ax.set_xticks(ws)
+        ax.set_xlabel("Words spelled")
+    axes[0].set_ylabel("Accuracy (%)")
+    axes[0].set_ylim(65, 90)
+    h, lab = axes[0].get_legend_handles_labels()
+    fig.legend(h, lab, loc="upper center", ncol=3, frameon=False, fontsize=6, bbox_to_anchor=(0.5, 1.07))
+    fig.tight_layout(rect=(0, 0, 1, 0.9))
+    save(fig, "fig_picked")
+
+
 def main():
-    for f in (fig_protocols, fig_confusion, fig_words, fig_personal):
+    for f in (fig_protocols, fig_confusion, fig_words, fig_personal, fig_budget, fig_forms, fig_picked):
         f()
     c.log("figures: " + ", ".join(p.name for p in sorted(c.FIGURES.glob("*.pdf"))))
 

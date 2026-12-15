@@ -75,6 +75,49 @@ def load_bdsl47(cache=True):
     return d
 
 
+BSL48_DIR = ROOT / "data" / "bsl48"                   # python research/get_bsl48.py
+BSL48_SIZE = (1920, 1080)                            # image size of all BSL-Static-48 photos
+
+
+def bsl48_label(cls):
+    """BSL-Static-48 class name -> BdSL47 sign id (None for L37 = visarga, which BdSL47 does not have).
+    L1..L36 are the same letter groups as BdSL47 signs 0..35, L38 (chandrabindu) is sign 36, D0..D9 = 37..46."""
+    kind, n = cls[0], int(cls[1:])
+    if kind == "D":
+        return 37 + n
+    return n - 1 if n <= 36 else (36 if n == 38 else None)
+
+
+def load_bsl48(cache=True):
+    """BSL-Static-48 (5 volunteers), original photos only (no mirrored copies), mapped to the 47 BdSL47 signs.
+    Same columns as load_bdsl47(); subject = 'bsl48_V01'..'bsl48_V05', order = rank inside volunteer+sign."""
+    cache_file = RESULTS / "cache" / "bsl48.pkl"
+    if cache and cache_file.exists():
+        return pd.read_pickle(cache_file)
+    parts = []
+    for split in ("train", "val", "test"):
+        X = np.load(BSL48_DIR / "02_Processed_Features_NPY" / f"X_{split}.npy", allow_pickle=False)
+        m = pd.read_csv(BSL48_DIR / "03_Metadata" / f"{split}_metadata.csv")
+        assert len(m) == len(X), split
+        m["raw"] = list(X[:, :63].astype(np.float32))        # the hand is always in the first 63 numbers
+        m["found"] = np.abs(X[:, :63]).sum(1) > 0
+        parts.append(m)
+    m = pd.concat(parts, ignore_index=True)
+    m = m[~m["filename"].str.contains("_mirror") & m["found"]].copy()
+    m["label"] = [bsl48_label(k) for k in m["class"]]
+    m = m[m["label"].notna()].copy()
+    m["label"] = m["label"].astype(int)
+    m["idx"] = m["filename"].str.extract(r"_(\d+)\.jpg$")[0].astype(int)
+    m = m.sort_values(["volunteer", "label", "idx"]).reset_index(drop=True)
+    m["order"] = m.groupby(["volunteer", "label"]).cumcount()
+    d = pd.DataFrame({"label": m["label"], "part": np.where(m["label"] >= 37, "digit", "alpha"),
+                      "subject": "bsl48_" + m["volunteer"], "fold": m["volunteer"], "gender": None, "age": None,
+                      "order": m["order"], "raw": m["raw"]})
+    d["norm"] = [hu.to_features(r.reshape(21, 3), *BSL48_SIZE) for r in d["raw"]]
+    d.to_pickle(cache_file)
+    return d
+
+
 def matrix(df, column):
     return np.stack(df[column].to_numpy()).astype(np.float32)
 
@@ -182,6 +225,23 @@ def write_tex(name, macros=None, blocks=()):
     (GENERATED / f"{name}.tex").write_text("".join(lines), encoding="utf-8")
     if blocks:
         (GENERATED / f"{name}_table.tex").write_text(head + "".join(blocks), encoding="utf-8")
+
+
+FAR_SIGN = 5   # E8: a sign "looks different in the two datasets" when at least this many other signs lie
+               # closer to its mean hand shape, in both directions (closer_bdsl47 and closer_bsl48)
+
+
+def far_signs(closer_a, closer_b):
+    return [k for k in range(len(closer_a)) if min(closer_a[k], closer_b[k]) >= FAR_SIGN]
+
+
+def forms_shown(e8):
+    """E8 figure: the two signs that transfer best in both directions (for reference), then the far signs."""
+    f = e8["forms"]
+    there = {int(k): v for k, v in e8["cross"]["bdsl47->bsl48"]["per_sign"].items()}
+    back = {int(k): v for k, v in e8["cross"]["bsl48->bdsl47"]["per_sign"].items()}
+    ref = sorted(range(47), key=lambda k: (-min(there[k], back[k]), k))[:2]
+    return ref, far_signs(f["closer_bdsl47"], f["closer_bsl48"])
 
 
 def labels():

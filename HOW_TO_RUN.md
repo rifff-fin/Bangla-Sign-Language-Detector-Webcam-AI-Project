@@ -180,7 +180,7 @@ Everything for the paper is in [research/](research/). The status of each step i
 ```powershell
 python -m pip install -r requirements-research.txt   # once: adds matplotlib, rapidfuzz, scipy
 python research/run_all.py                           # all experiments + tables + figures + paper check
-                                                     # (about 2-2.5 hours; skips experiments already done)
+                                                     # (about 4.5 hours; skips experiments already done)
 python research/run_all.py --force                   # recompute everything from scratch
 
 # one step at a time
@@ -191,6 +191,12 @@ python research/e4_words.py          # letters -> words for unseen signers
 python research/e5_personal.py       # how many own samples help
 python research/e6_speed.py          # speed and size
 python research/e7_recordings.py     # near-copy samples: blocked split, one-person splits
+python research/get_bsl48.py         # once: second dataset (BSL-Static-48 landmarks, ~30 MB)
+python research/e8_second_dataset.py # same tests on BSL-Static-48 + across the two datasets
+python research/e9_improve.py        # hand frame, augmentation, both datasets; confidence on new signers
+python research/e10_budget.py        # more signers or more samples? + regularization check
+python research/e11_picked_words.py  # learning a new user's signs from the words they pick
+python research/benchmark.py         # signer-independent splits for both datasets (research/benchmark/)
 python research/report.py            # results -> LaTeX numbers and tables (research/paper/generated/)
 python research/figures.py           # results -> figures (research/paper/figures/)
 python research/check_paper.py       # every number, reference and citation in the paper is defined

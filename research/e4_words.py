@@ -22,6 +22,10 @@ Decoders (all return the word for the typed letters):
   likelihood : variant of channel that uses P(typed | intended) instead of P(intended | typed),
             i.e. the textbook noisy-channel form (Kernighan et al. 1990)
 
+Enrolment (realistic version of the oracle): the test subject's own look-alike rates are measured on their
+first k samples per letter (k = 10 or 50), and words are spelled with their later samples (position >= 50),
+which were not used for the rates. Compared on the same later samples with edit distance and channel.
+
 The vectorized decoder here is checked against the app's words.WordPredictor before use.
 
 Run:  python research/e4_words.py
@@ -38,6 +42,8 @@ import words as app_words
 
 N_WORDS = 2000
 TOP_VOCAB = 5000
+ENROL_KS = [10, 50]          # own samples per letter used to measure the user's look-alike rates
+ENROL_TEST_FROM = 50         # words are spelled with samples from this position on
 
 
 class FastDecoder:
@@ -130,7 +136,21 @@ def fold_predictions(train_idx, val_idx, test_idx, X, y):
     return r["pred"][:nv], r["pred"][nv:]
 
 
-def decode_fold(entries, y_val, p_val, y_test, p_test, seed):
+def completed(dec, typed, edits):
+    """Look-alike score completed by edit distance -> (best index, top-5 indices)."""
+    exact = dec.exact_ranked(typed)
+    best = exact[0] if exact else edits[0]               # no word fits -> closest by edit distance
+    return best, (exact[:5] + [i for i in edits if i not in exact[:5]])[:5]
+
+
+def draw_words(rng, top, counts, setting, pool):
+    probs = counts / counts.sum() if setting == "token" else None
+    targets = [top[i] for i in rng.choice(len(top), N_WORDS, p=probs)]
+    typed = [tuple(int(rng.choice(pool[s])) for s in t[0]) for t in targets]
+    return targets, typed
+
+
+def decode_fold(entries, y_val, p_val, y_test, p_test, o_test, seed):
     rng = np.random.default_rng(seed)
     alikes_val = app_train.look_alikes(y_val, p_val, min_typed=10)
     alikes_test = app_train.look_alikes(y_test, p_test, min_typed=10)
@@ -142,10 +162,7 @@ def decode_fold(entries, y_val, p_val, y_test, p_test, seed):
     counts = np.array([cnt for _, _, cnt in top], float)
     res = {}
     for setting in ("token", "type"):
-        probs = counts / counts.sum() if setting == "token" else None
-        pick = rng.choice(len(top), N_WORDS, p=probs)
-        targets = [top[i] for i in pick]
-        typed = [tuple(int(rng.choice(pool[s])) for s in t[0]) for t in targets]
+        targets, typed = draw_words(rng, top, counts, setting, pool)
         edits = dec["exact"].edit_top(typed)
         hit = {k: [0, 0] for k in ("letters", "exact", "edit", "app", "channel", "oracle", "likelihood")}
         for (signs, word, _), t, e in zip(targets, typed, edits):
@@ -160,13 +177,35 @@ def decode_fold(entries, y_val, p_val, y_test, p_test, seed):
             hit["app"][0] += b is not None and entries[b][1] == word
             hit["app"][1] += word in [entries[i][1] for i in dec["channel"].top5(t)]
             for k in ("channel", "oracle", "likelihood"):
-                exact = dec[k].exact_ranked(t)
-                b = exact[0] if exact else e[0]             # no word fits -> closest by edit distance
-                five = (exact[:5] + [i for i in e if i not in exact[:5]])[:5]
+                b, five = completed(dec[k], t, e)
                 hit[k][0] += entries[b][1] == word
                 hit[k][1] += word in [entries[i][1] for i in five]
         res[setting] = {k: {"top1": v[0] / N_WORDS, "top5": v[1] / N_WORDS} for k, v in hit.items()}
     res["letter_acc"] = float(np.mean(p_test == y_test))
+
+    # enrolment: the user's own look-alike rates from their first k samples; words from their later samples
+    later = o_test >= ENROL_TEST_FROM
+    pool_l = {lab: p_test[(y_test == lab) & later] for lab in c.LETTERS}
+    dec_l = {"channel": dec["channel"]}
+    for k in ENROL_KS:
+        early = o_test < k
+        dec_l[f"enrol{k}"] = FastDecoder(entries, app_train.look_alikes(y_test[early], p_test[early], min_typed=10))
+    rng_l = np.random.default_rng(seed + 1000)
+    res["later"] = {"letter_acc": float(np.mean(p_test[later] == y_test[later]))}
+    for setting in ("token", "type"):
+        targets, typed = draw_words(rng_l, top, counts, setting, pool_l)
+        edits = dec["exact"].edit_top(typed)
+        hit = {k: [0, 0] for k in ["letters", "edit", *dec_l]}
+        for (signs, word, _), t, e in zip(targets, typed, edits):
+            hit["letters"][0] += t == tuple(signs)
+            hit["letters"][1] += t == tuple(signs)
+            hit["edit"][0] += entries[e[0]][1] == word
+            hit["edit"][1] += word in [entries[i][1] for i in e[:5]]
+            for k, D in dec_l.items():
+                b, five = completed(D, t, e)
+                hit[k][0] += entries[b][1] == word
+                hit[k][1] += word in [entries[i][1] for i in five]
+        res["later"][setting] = {k: {"top1": v[0] / N_WORDS, "top5": v[1] / N_WORDS} for k, v in hit.items()}
     res["look_alikes_val"] = {str(k): {str(t): r for t, r in v.items()} for k, v in alikes_val.items()}
     return res
 
@@ -185,7 +224,7 @@ def main(argv=None):
 
     d = c.load_bdsl47()
     a = d[d["part"] == "alpha"].reset_index(drop=True)
-    X, y, fold = c.matrix(a, "norm"), a["label"].to_numpy(), a["fold"].to_numpy()
+    X, y, fold, order = c.matrix(a, "norm"), a["label"].to_numpy(), a["fold"].to_numpy(), a["order"].to_numpy()
     jobs, splits = [], []
     for i, f in enumerate(c.FOLDS):
         v = c.FOLDS[(i + 1) % len(c.FOLDS)]
@@ -197,11 +236,14 @@ def main(argv=None):
     preds = c.parallel(jobs)
     out = {}
     for i, ((f, v, te, va), (p_val, p_test)) in enumerate(zip(splits, preds)):
-        out[f] = decode_fold(entries, y[va], p_val, y[te], p_test, seed=c.SEED + i)
+        out[f] = decode_fold(entries, y[va], p_val, y[te], p_test, order[te], seed=c.SEED + i)
         out[f]["validation_subject"] = v
         c.log(f"e4: fold {f} letters {out[f]['letter_acc']:.3f} token exact {out[f]['token']['exact']['top1']:.3f}"
-              f" channel {out[f]['token']['channel']['top1']:.3f}")
-    c.save_json("e4_words", {"folds": out, "n_words": N_WORDS, "vocab": TOP_VOCAB})
+              f" channel {out[f]['token']['channel']['top1']:.3f}"
+              f" | later: channel {out[f]['later']['token']['channel']['top1']:.3f}"
+              f" enrol50 {out[f]['later']['token']['enrol50']['top1']:.3f}")
+    c.save_json("e4_words", {"folds": out, "n_words": N_WORDS, "vocab": TOP_VOCAB, "enrol_ks": ENROL_KS,
+                             "enrol_test_from": ENROL_TEST_FROM})
     c.log("e4: done")
 
 

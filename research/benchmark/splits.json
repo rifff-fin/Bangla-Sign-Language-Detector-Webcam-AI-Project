@@ -1,0 +1,482 @@
+{
+ "classes": [
+  {
+   "id": 0,
+   "signs": "অ/য়",
+   "bdsl47_label": 0,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L1"
+  },
+  {
+   "id": 1,
+   "signs": "আ",
+   "bdsl47_label": 1,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L2"
+  },
+  {
+   "id": 2,
+   "signs": "ই/ঈ",
+   "bdsl47_label": 2,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L3"
+  },
+  {
+   "id": 3,
+   "signs": "উ/ঊ",
+   "bdsl47_label": 3,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L4"
+  },
+  {
+   "id": 4,
+   "signs": "র/ঋ/ড়/ঢ়",
+   "bdsl47_label": 4,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L5"
+  },
+  {
+   "id": 5,
+   "signs": "এ",
+   "bdsl47_label": 5,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L6"
+  },
+  {
+   "id": 6,
+   "signs": "ঐ",
+   "bdsl47_label": 6,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L7"
+  },
+  {
+   "id": 7,
+   "signs": "ও",
+   "bdsl47_label": 7,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L8"
+  },
+  {
+   "id": 8,
+   "signs": "ঔ",
+   "bdsl47_label": 8,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L9"
+  },
+  {
+   "id": 9,
+   "signs": "ক",
+   "bdsl47_label": 9,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L10"
+  },
+  {
+   "id": 10,
+   "signs": "খ/ক্ষ",
+   "bdsl47_label": 10,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L11"
+  },
+  {
+   "id": 11,
+   "signs": "গ",
+   "bdsl47_label": 11,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L12"
+  },
+  {
+   "id": 12,
+   "signs": "ঘ",
+   "bdsl47_label": 12,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L13"
+  },
+  {
+   "id": 13,
+   "signs": "ঙ",
+   "bdsl47_label": 13,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L14"
+  },
+  {
+   "id": 14,
+   "signs": "চ",
+   "bdsl47_label": 14,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L15"
+  },
+  {
+   "id": 15,
+   "signs": "ছ",
+   "bdsl47_label": 15,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L16"
+  },
+  {
+   "id": 16,
+   "signs": "জ/য",
+   "bdsl47_label": 16,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L17"
+  },
+  {
+   "id": 17,
+   "signs": "ঝ",
+   "bdsl47_label": 17,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L18"
+  },
+  {
+   "id": 18,
+   "signs": "ঞ",
+   "bdsl47_label": 18,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L19"
+  },
+  {
+   "id": 19,
+   "signs": "ট",
+   "bdsl47_label": 19,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L20"
+  },
+  {
+   "id": 20,
+   "signs": "ঠ",
+   "bdsl47_label": 20,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L21"
+  },
+  {
+   "id": 21,
+   "signs": "ড",
+   "bdsl47_label": 21,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L22"
+  },
+  {
+   "id": 22,
+   "signs": "ঢ",
+   "bdsl47_label": 22,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L23"
+  },
+  {
+   "id": 23,
+   "signs": "ণ/ন",
+   "bdsl47_label": 23,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L24"
+  },
+  {
+   "id": 24,
+   "signs": "ত",
+   "bdsl47_label": 24,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L25"
+  },
+  {
+   "id": 25,
+   "signs": "থ",
+   "bdsl47_label": 25,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L26"
+  },
+  {
+   "id": 26,
+   "signs": "দ",
+   "bdsl47_label": 26,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L27"
+  },
+  {
+   "id": 27,
+   "signs": "ধ",
+   "bdsl47_label": 27,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L28"
+  },
+  {
+   "id": 28,
+   "signs": "প",
+   "bdsl47_label": 28,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L29"
+  },
+  {
+   "id": 29,
+   "signs": "ফ",
+   "bdsl47_label": 29,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L30"
+  },
+  {
+   "id": 30,
+   "signs": "ব/ভ",
+   "bdsl47_label": 30,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L31"
+  },
+  {
+   "id": 31,
+   "signs": "ম",
+   "bdsl47_label": 31,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L32"
+  },
+  {
+   "id": 32,
+   "signs": "ল",
+   "bdsl47_label": 32,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L33"
+  },
+  {
+   "id": 33,
+   "signs": "শ/ষ/স",
+   "bdsl47_label": 33,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L34"
+  },
+  {
+   "id": 34,
+   "signs": "হ",
+   "bdsl47_label": 34,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L35"
+  },
+  {
+   "id": 35,
+   "signs": "ং",
+   "bdsl47_label": 35,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L36"
+  },
+  {
+   "id": 36,
+   "signs": "ঁ",
+   "bdsl47_label": 36,
+   "bdsl47_part": "alphabet",
+   "bsl_static_48_class": "L38"
+  },
+  {
+   "id": 37,
+   "signs": "০",
+   "bdsl47_label": 0,
+   "bdsl47_part": "digit",
+   "bsl_static_48_class": "D0"
+  },
+  {
+   "id": 38,
+   "signs": "১",
+   "bdsl47_label": 1,
+   "bdsl47_part": "digit",
+   "bsl_static_48_class": "D1"
+  },
+  {
+   "id": 39,
+   "signs": "২",
+   "bdsl47_label": 2,
+   "bdsl47_part": "digit",
+   "bsl_static_48_class": "D2"
+  },
+  {
+   "id": 40,
+   "signs": "৩",
+   "bdsl47_label": 3,
+   "bdsl47_part": "digit",
+   "bsl_static_48_class": "D3"
+  },
+  {
+   "id": 41,
+   "signs": "৪",
+   "bdsl47_label": 4,
+   "bdsl47_part": "digit",
+   "bsl_static_48_class": "D4"
+  },
+  {
+   "id": 42,
+   "signs": "৫",
+   "bdsl47_label": 5,
+   "bdsl47_part": "digit",
+   "bsl_static_48_class": "D5"
+  },
+  {
+   "id": 43,
+   "signs": "৬",
+   "bdsl47_label": 6,
+   "bdsl47_part": "digit",
+   "bsl_static_48_class": "D6"
+  },
+  {
+   "id": 44,
+   "signs": "৭",
+   "bdsl47_label": 7,
+   "bdsl47_part": "digit",
+   "bsl_static_48_class": "D7"
+  },
+  {
+   "id": 45,
+   "signs": "৮",
+   "bdsl47_label": 8,
+   "bdsl47_part": "digit",
+   "bsl_static_48_class": "D8"
+  },
+  {
+   "id": 46,
+   "signs": "৯",
+   "bdsl47_label": 9,
+   "bdsl47_part": "digit",
+   "bsl_static_48_class": "D9"
+  }
+ ],
+ "bdsl47": {
+  "files": "Bangla Sign Language Dataset CSV Files (Mendeley Data doi:10.17632/pbb3w3f92y.3)",
+  "subject_folders": {
+   "alpha_s01": {
+    "gender": "Female",
+    "age": 24
+   },
+   "alpha_s02": {
+    "gender": "Male",
+    "age": 16
+   },
+   "alpha_s03": {
+    "gender": "Female",
+    "age": 21
+   },
+   "alpha_s04": {
+    "gender": "Female",
+    "age": 52
+   },
+   "alpha_s05": {
+    "gender": "Male",
+    "age": 24
+   },
+   "alpha_s06": {
+    "gender": "Female",
+    "age": 21
+   },
+   "alpha_s07": {
+    "gender": "Male",
+    "age": 14
+   },
+   "alpha_s08": {
+    "gender": "Male",
+    "age": 24
+   },
+   "alpha_s09": {
+    "gender": "Male",
+    "age": 26
+   },
+   "alpha_s10": {
+    "gender": "Female",
+    "age": 21
+   },
+   "digit_s01": {
+    "gender": "Female",
+    "age": 52
+   },
+   "digit_s02": {
+    "gender": "Female",
+    "age": 19
+   },
+   "digit_s03": {
+    "gender": "Male",
+    "age": 23
+   },
+   "digit_s04": {
+    "gender": "Male",
+    "age": 55
+   },
+   "digit_s05": {
+    "gender": "Female",
+    "age": 23
+   },
+   "digit_s06": {
+    "gender": "Female",
+    "age": 58
+   },
+   "digit_s07": {
+    "gender": "Male",
+    "age": 62
+   },
+   "digit_s08": {
+    "gender": "Male",
+    "age": 23
+   },
+   "digit_s09": {
+    "gender": "Female",
+    "age": 19
+   },
+   "digit_s10": {
+    "gender": "Male",
+    "age": 23
+   }
+  },
+  "lso_folds": {
+   "01": [
+    "alpha_s01",
+    "digit_s01"
+   ],
+   "02": [
+    "alpha_s02",
+    "digit_s02"
+   ],
+   "03": [
+    "alpha_s03",
+    "digit_s03"
+   ],
+   "04": [
+    "alpha_s04",
+    "digit_s04"
+   ],
+   "05": [
+    "alpha_s05",
+    "digit_s05"
+   ],
+   "06": [
+    "alpha_s06",
+    "digit_s06"
+   ],
+   "07": [
+    "alpha_s07",
+    "digit_s07"
+   ],
+   "08": [
+    "alpha_s08",
+    "digit_s08"
+   ],
+   "09": [
+    "alpha_s09",
+    "digit_s09"
+   ],
+   "10": [
+    "alpha_s10",
+    "digit_s10"
+   ]
+  },
+  "lso_note": "fold k tests on alphabet subject folder k and digit subject folder k together and trains on the other 18 folders (the two parts list different people under the same number)",
+  "blocked_folds": "fold j (0-4) tests on samples 20j..20j+19 of every sign file (fold 4 also 100-101), training leaves out the 2 samples on each side of the test block"
+ },
+ "bsl_static_48": {
+  "files": "02_Processed_Features_NPY + 03_Metadata (Mendeley Data doi:10.17632/ms5phkw8sr.2)",
+  "use": "original photos only (file names without '_mirror'), samples with a detected hand, the first 63 numbers (the hand); class L37 (visarga) left out",
+  "lovo_folds": {
+   "V01": "test on volunteer V01, train on the other four",
+   "V02": "test on volunteer V02, train on the other four",
+   "V03": "test on volunteer V03, train on the other four",
+   "V04": "test on volunteer V04, train on the other four",
+   "V05": "test on volunteer V05, train on the other four"
+  },
+  "image_size": [
+   1920,
+   1080
+  ]
+ },
+ "cross": "train on all of one dataset, test on all of the other (47 shared classes)",
+ "sizes": {
+  "bdsl47": 47000,
+  "bsl_static_48": 14262
+ }
+}
