@@ -25,7 +25,9 @@ Each experiment writes `results/<name>.json`; `report.py` turns those into LaTeX
 | 12 | **E11** `e11_picked_words.py`: learning a new user's signs from the words they pick | ✅ |
 | 13 | `benchmark.py`: signer-independent splits for both datasets → `benchmark/splits.json` | ✅ |
 | 14 | `report.py` + `figures.py` + `paper/main.tex` (full draft, IEEE format) + `check_paper.py` passes | ✅ |
-| 15 | **You:** compile (Overleaf / Overleaf Workshop, XeLaTeX), fill in affiliation/e-mail, rewrite in your own words, read the papers cited | ⏳ |
+| 15 | Both improvements in the app: close words in the suggestions, learning from picked words ("Update my model"); paper updated | ✅ |
+| 16 | `overleaf_zip.py`: paper packed for Overleaf → `research/paper_overleaf.zip` (see [Compile the paper](#compile-the-paper)) | ✅ |
+| 17 | **You:** log in to Overleaf (Overleaf Workshop: Login with Cookies), upload the ZIP, compile with XeLaTeX, fill in affiliation/e-mail, rewrite in your own words, read the papers cited | ⏳ |
 
 ## Headline results (from `paper/generated/`, app model = MLP + shape features)
 
@@ -51,9 +53,11 @@ signs are made differently. More signers help far more than more samples; change
 the datasets do not. What helps is the user: dictionary matching rescues many words, and the samples of the words
 a user picks from the suggestions personalise the model without any extra effort.
 
-**App improvements this suggests (not yet built):** (1) add edit-distance words to the suggestion list
-(top-5 55% → 89% in the simulation); (2) keep the samples of picked words and retrain from time to time
-(words 71.6% → 84.7% after 200 words). Both are evaluated in the paper and listed there as not yet implemented.
+**Both app improvements from this study are now built** (paper, Section "The Application"):
+(1) the suggestion list adds the closest words by edit distance (top-5 55% → 89% in the simulation;
+`words.py` / `web/words.js`, tested to give the same list as the research decoder); (2) the app keeps the
+letters of the words you pick and **"Update my model"** retrains on your computer with them counted 10 times
+(words 71.6% → 84.7% after 200 words in the simulation; `personalize.py`, `web/learn.js`).
 
 ## Important finding about the dataset
 
@@ -76,9 +80,25 @@ everything from scratch takes about 4.5 hours.
 
 ## Compile the paper
 
-No LaTeX is installed on this PC. Use **Overleaf** (or the Overleaf Workshop extension in VS Code):
-upload the `research/paper/` folder, set *Menu → Compiler → XeLaTeX* (needed for the Bangla font), and compile
-`main.tex`.
+No LaTeX is installed on this PC, so the paper is compiled on Overleaf. Pack it first:
+
+```powershell
+.\.venv\Scripts\python.exe research/overleaf_zip.py    # -> research/paper_overleaf.zip (main.tex, refs.bib, tables, figures, Bangla font)
+```
+
+**With the Overleaf Workshop extension in VS Code** (installed):
+1. Click the **Overleaf** icon in the left bar → **Add New Server** → `https://www.overleaf.com` → **Login to Server**
+   → choose **Login with Cookies**. Get the cookie in a browser where you are logged in to Overleaf: F12 →
+   *Network* → reload overleaf.com → click the request named `project` → *Request Headers* → copy the value of
+   **Cookie** (looks like `overleaf_session2=...`). Keep this value private: it works like your password.
+2. Right-click the server → **New Project** → **Upload Project** → pick `research/paper_overleaf.zip`.
+3. Open the project, run **Set Compiler** (Ctrl+Shift+P, type "Overleaf: Set Compiler") → **XeLaTeX**
+   (needed for the Bangla font), then **Compile Project** (Ctrl+Alt+B) and **View Compiled PDF** (Ctrl+Alt+V).
+
+**Or in the browser:** overleaf.com → *New Project → Upload Project* → the ZIP → *Menu → Compiler → XeLaTeX* → Recompile.
+
+Before submitting: fill in your affiliation and e-mail (top of `main.tex`, `[Affiliation --- fill in]`), and
+rewrite the text in your own words.
 
 ## AI-use disclosure
 

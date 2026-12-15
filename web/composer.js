@@ -1,23 +1,28 @@
 // Builds a message from signs: letters -> word prediction, digits -> numbers, whole words/phrases.
 // No browser APIs here, so Node can test it (tests/test_web_conversation.py).
-import { rawText } from "./words.js";
+import { rawText, wordToSigns } from "./words.js";
 
 const BN_DIGIT = (id) => String.fromCharCode(0x09E6 + (id - 37));   // 37..46 -> ০..৯
 const isDigitSign = (id) => id >= 37 && id <= 46;
 const endsWithDigit = (s) => /[০-৯0-9]$/.test(s);
 
 export class Composer {
-  /** predictor: WordPredictor (words.js), labels: {id: "অ/য়", ...} */
-  constructor(predictor, labels) {
+  /** predictor: WordPredictor (words.js), labels: {id: "অ/য়", ...}
+   *  onLearn([{features, label}]): called when the user picks a suggested word that has as many
+   *  signs as were spelled. Its signs are then known, so every spelled sample gets its true label
+   *  (the research paper's "learning from picked words"). */
+  constructor(predictor, labels, onLearn = null) {
     this.predictor = predictor;
     this.labels = labels;
+    this.onLearn = onLearn;
     this.text = "";       // finished part of the message
     this.pending = [];    // letter signs of the word being spelled
+    this.samples = [];    // hand-shape numbers (63) of each pending sign, or null
     this.history = [];    // for undo of whole words
   }
 
-  /** A sign was held long enough. */
-  addSign(id) {
+  /** A sign was held long enough. `features` = its 63 hand numbers (for learning), optional. */
+  addSign(id, features = null) {
     if (isDigitSign(id)) {
       this.commitWord();
       if (this.text && !endsWithDigit(this.text) && !this.text.endsWith(" ")) this.text += " ";
@@ -26,6 +31,7 @@ export class Composer {
     }
     if (!this.pending.length && endsWithDigit(this.text)) this._push(this.text + " ");
     this.pending.push(id);
+    this.samples.push(features ? Array.from(features) : null);
   }
 
   /** Insert a whole word or phrase (taught sign, phrase button). */
@@ -49,18 +55,31 @@ export class Composer {
   commitWord(choice = null) {
     if (!this.pending.length && !choice) return false;
     const word = choice || this.preview();
+    if (choice && this.onLearn) {
+      const learned = this.learnedFrom(choice);
+      if (learned.length) this.onLearn(learned);
+    }
     this.pending = [];
+    this.samples = [];
     this._push(this.text + word + " ");
     return true;
   }
 
+  /** The spelled samples labelled with the signs of `word`, if the word has as many signs as were
+   *  spelled (otherwise it is unclear which sample belongs to which sign) and every sample is known. */
+  learnedFrom(word) {
+    const signs = wordToSigns(word);
+    if (!signs || signs.length !== this.pending.length || this.samples.some((f) => !f)) return [];
+    return signs.map((label, i) => ({ features: this.samples[i], label }));
+  }
+
   backspace() {
-    if (this.pending.length) { this.pending.pop(); return; }
+    if (this.pending.length) { this.pending.pop(); this.samples.pop(); return; }
     if (this.history.length) this.text = this.history.pop();
     else this.text = Array.from(this.text).slice(0, -1).join("");
   }
 
-  clear() { this.text = ""; this.pending = []; this.history = []; }
+  clear() { this.text = ""; this.pending = []; this.samples = []; this.history = []; }
 
   /** The whole message as it would be sent now. */
   message() { return (this.text + this.preview()).replace(/\s+/g, " ").trim(); }

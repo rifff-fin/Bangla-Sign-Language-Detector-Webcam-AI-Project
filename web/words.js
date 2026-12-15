@@ -1,5 +1,6 @@
 // Word prediction for finger-spelling, like T9. Port of words.py (tests check both agree).
-// Signs -> real Bangla words: আ + ম + ই -> আমি,  ব/ভ + আ + ল + ও -> ভালো.
+// Signs -> real Bangla words: আ + ম + ই -> আমি,  ব/ভ + আ + ল + ও -> ভালো. Also words one or two
+// signs away (a sign read wrong, missed or added, or a word not finished yet).
 
 const CHAR_SIGN = {
   "অ": 0, "আ": 1, "ই": 2, "ঈ": 2, "উ": 3, "ঊ": 3, "ঋ": 4, "এ": 5, "ঐ": 6, "ও": 7, "ঔ": 8,
@@ -31,6 +32,19 @@ export function wordToSigns(word) {
 
 const key = (signs) => String.fromCharCode(...signs.map((s) => 65 + s));
 
+/** Levenshtein distance between two sign keys (insert, delete or change a sign = 1). Same as words.py. */
+export function editDistance(a, b) {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) {
+      cur.push(Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)));
+    }
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
 export class WordPredictor {
   /** text = contents of assets/words_bn.txt ("word<TAB>count" lines, # = comment) */
   constructor(text, lookAlikes = {}) {
@@ -42,6 +56,11 @@ export class WordPredictor {
       const signs = wordToSigns(word);
       if (signs) this.entries.push([key(signs), word, Number(count)]);
     }
+    this.byLength = new Map();   // number of signs -> entry indices, most common first
+    this.entries.forEach(([s], i) => {
+      if (!this.byLength.has(s.length)) this.byLength.set(s.length, []);
+      this.byLength.get(s.length).push(i);
+    });
   }
 
   /** {typed: {really: rate}} from train.py (model.json "look_alikes"): typed ত is really শ 35%... */
@@ -70,11 +89,32 @@ export class WordPredictor {
     return [exact, longer];
   }
 
-  /** Best k words: exact matches first, then longer words that start with these signs. */
+  /** The k words whose signs are closest (edit distance), the more common word first on ties. */
+  closest(signs, k = 5, skip = new Set()) {
+    const q = key(signs), found = [];
+    const longest = Math.max(0, ...this.byLength.keys());
+    const order = (a, b) => a[0] - b[0] || a[1] - b[1];
+    for (let gap = 0; gap <= Math.max(q.length, longest); gap++) {
+      // words whose length differs by `gap` are at least `gap` away: stop once they cannot win
+      if (found.length >= k && gap > found.sort(order)[k - 1][0]) break;
+      for (const len of new Set([q.length - gap, q.length + gap])) {
+        for (const i of this.byLength.get(len) || []) {
+          const [s, w] = this.entries[i];
+          if (!skip.has(w)) found.push([editDistance(q, s), i]);
+        }
+      }
+    }
+    return found.sort(order).slice(0, k).map(([, i]) => this.entries[i][1]);
+  }
+
+  /** Best k words: exact matches first (look-alike letters included), then the closest words
+   *  by edit distance (a sign read wrong, missed or added, or a word still being spelled). */
   suggest(signs, k = 5) {
     if (!signs.length) return [];
-    const [exact, longer] = this._ranked(signs);
-    return [...exact.slice(0, k), ...longer.slice(0, Math.max(0, k - exact.length))].map(([, w]) => w);
+    const [exact] = this._ranked(signs);
+    const out = exact.slice(0, k).map(([, w]) => w);
+    if (out.length < k) out.push(...this.closest(signs, k - out.length, new Set(out)));
+    return out;
   }
 
   /** The most likely word that is exactly these signs, or null. */

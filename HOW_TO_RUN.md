@@ -42,6 +42,10 @@ Same thing from PowerShell:
 - **Quick phrases**: one tap adds a whole phrase. "Add" saves your own.
 - **My signs**: type a word, press **Record**, hold any one-hand shape still for 2 s, then lower your hand.
   From now on that shape types the whole word.
+- **Learn from my words**: every word you tap in the suggestions teaches the app how *you* sign its letters
+  (kept in this browser only). After 25 words or more, press **Update my model**. It retrains on this computer
+  (a few minutes, only with `start.bat` / `start.py`) and then uses your personal model. Untick
+  "Use my personal model" to go back; **Forget** deletes your letters and the personal model.
 - **Settings**: hold time, how sure the app must be, auto-send, text size, voice, digits only.
 
 > Best browser: **Microsoft Edge** (it has a Bangla voice built in). **Listen** needs Chrome or Edge and internet.
@@ -166,7 +170,11 @@ python check_photos.py
 # word guessing demo (letters → Bangla words)
 python words.py --demo
 
-# run all automated tests (expect 38 passed; needs requirements-dev.txt; web tests are skipped without Node.js)
+# personal model by hand (the app's "Update my model" does the same)
+python personalize.py samples.json     # samples.json = [[sign id, 63 numbers], ...]
+python personalize.py --forget         # delete the personal model
+
+# run all automated tests (expect 45 passed; needs requirements-dev.txt; web tests are skipped without Node.js)
 python -m pytest tests
 ```
 
@@ -205,9 +213,10 @@ python research/check_paper.py       # every number, reference and citation in t
 Needs the BdSL47 files in `data/bdsl47/` (`python prepare_bdsl47.py --download` once).
 Results go to `research/results/*.json`.
 
-**Compile the paper:** no LaTeX is installed on this PC. Upload the `research/paper/` folder to
-[Overleaf](https://www.overleaf.com), set *Menu → Compiler → XeLaTeX* (needed for the Bangla font),
-and compile `main.tex`.
+**Compile the paper:** no LaTeX is installed on this PC. Run `python research/overleaf_zip.py`, then upload
+`research/paper_overleaf.zip` to [Overleaf](https://www.overleaf.com) (*New Project → Upload Project*, or with the
+Overleaf Workshop extension in VS Code), set the compiler to **XeLaTeX** (needed for the Bangla font), and compile.
+Step-by-step for the extension: [research/README.md](research/README.md#compile-the-paper).
 
 ---
 
@@ -225,6 +234,6 @@ and compile `main.tex`.
 | `start.bat` closes at once | Run `.\.venv\Scripts\python.exe start.py` in PowerShell to see the error. |
 | Page stays on "Loading…" or says "Could not load" | Start it with `start.bat` / `start.py`. Opening `web/index.html` by double-click does not work. |
 | `research/...py` says "No module named rapidfuzz" (or matplotlib) | `python -m pip install -r requirements-research.txt` |
-| Paper does not compile on Overleaf (font error) | Set the compiler to **XeLaTeX**, and upload the `fonts/` folder inside `research/paper/` too. |
+| Paper does not compile on Overleaf (font error) | Set the compiler to **XeLaTeX**. Upload `research/paper_overleaf.zip` (it includes the `fonts/` folder). |
 
 More details and test results: [PROJECT_STATUS.md](PROJECT_STATUS.md).

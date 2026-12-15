@@ -7,3 +7,9 @@ models/
 # research: derived data cache and run logs
 research/results/cache/
 research/results/*.log
+
+# personal model (trained on your own hand, stays on this computer)
+web/personal_model.json
+
+# paper upload package (python research/overleaf_zip.py)
+research/paper_overleaf.zip

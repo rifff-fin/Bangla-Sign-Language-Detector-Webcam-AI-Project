@@ -7,6 +7,7 @@ import { WordPredictor } from "./words.js";
 import { Composer, HoldTrigger, NoHandTimer } from "./composer.js";
 import { CustomSigns } from "./custom.js";
 import { DEFAULT_PHRASES } from "./phrases.js";
+import { LearnedSamples, MIN_LEARNED } from "./learn.js";
 
 const WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/wasm";
 const HAND_MODELS = [
@@ -40,12 +41,15 @@ const mirrored = document.createElement("canvas"), mctx = mirrored.getContext("2
 
 // ---------- settings ----------
 const DEFAULTS = { minConf: 0.6, hold: 1.0, wordAfter: 1.2, sendAfter: 0, textSize: "1", voiceURI: "",
-  listenLang: "bn-BD", digitsOnly: false, tracking: false, autoSpeak: false, sensitivity: 5, phraseGroup: 0 };
+  listenLang: "bn-BD", digitsOnly: false, tracking: false, autoSpeak: false, sensitivity: 5, phraseGroup: 0,
+  usePersonal: true, learnedAtUpdate: 0 };
 const settings = { ...DEFAULTS, ...store.get("settings", {}) };
 const saveSettings = () => store.set("settings", settings);
 
 // ---------- state ----------
 let landmarker = null, classifier = null, labels = {}, predictor = null, composer = null, customs = null;
+let baseModel = null, personalModel = null, apiOk = false, training = false;
+const learned = new LearnedSamples(store.get("learned", []));
 let cameraOn = false, recording = null;
 // After recording a sign, wait until the hand is lowered so the new sign is not typed at once.
 let waitHandDown = false;
@@ -97,10 +101,14 @@ async function load() {
     const [modelRes, wordsRes] = await Promise.all([fetch("model.json"), fetch("words_bn.txt")]);
     if (!modelRes.ok) throw new Error("model.json not found (run: python export_web.py)");
     const data = await modelRes.json();
+    baseModel = data;
     classifier = new Classifier(data);
     labels = data.labels;
     predictor = new WordPredictor(wordsRes.ok ? await wordsRes.text() : "", data.look_alikes);
-    composer = new Composer(predictor, labels);
+    composer = new Composer(predictor, labels, onLearn);
+    await loadPersonal();
+    useModel();
+    renderLearn();
     customs = new CustomSigns(data.scaler, store.get("customSigns", []));
     customs.threshold = settings.sensitivity;
     buildChart(data);
@@ -109,7 +117,8 @@ async function load() {
     landmarker = await createLandmarker(settings.tracking ? "VIDEO" : "IMAGE");
     setStatus("Starting the hand model…");
     await warmUp(landmarker);
-    setStatus(`Ready: ${data.classes.length} signs, ${predictor.entries.length.toLocaleString()} words. Press “Start camera”.`);
+    const mine = classifier.m.personal ? " Your personal model is in use." : "";
+    setStatus(`Ready: ${data.classes.length} signs, ${predictor.entries.length.toLocaleString()} words.${mine} Press “Start camera”.`);
   } catch (err) {
     setStatus(`Could not load: ${err.message}. Start the app with: python start.py`, true);
   }
@@ -176,7 +185,7 @@ function onFrame(points, w, h, now) {
   trigger.hold = settings.hold;
   const stable = smoother.update(id, conf);
   const fired = trigger.update(stable, now);
-  if (fired !== null) addSign(fired);
+  if (fired !== null) addSign(fired, features);
 
   for (const ev of noHand.update(Boolean(points), now, { wordAfter: settings.wordAfter, sendAfter: settings.sendAfter })) {
     if (ev === "word" && composer.commitWord()) renderComposer();
@@ -191,9 +200,9 @@ function signText(id) {
   return labels[id] ?? "";
 }
 
-function addSign(id) {
+function addSign(id, features = null) {
   if (typeof id === "string") composer.addText(signText(id));
-  else composer.addSign(id);
+  else composer.addSign(id, features);
   renderComposer();
 }
 
@@ -459,6 +468,90 @@ function teachStep(features, now) {
   }
 }
 
+// ---------- learn from my words (personal model) ----------
+function onLearn(list) {
+  learned.add(list);
+  store.set("learned", learned.toJSON());
+  renderLearn();
+}
+
+async function loadPersonal() {
+  try {
+    const st = await fetch("api/personalize");
+    apiOk = st.ok && (st.headers.get("content-type") || "").includes("json");
+    if (apiOk && (await st.json()).state !== "ready") { personalModel = null; return; }   // none yet
+    const res = await fetch("personal_model.json");
+    personalModel = res.ok ? await res.json() : null;
+    if (personalModel && personalModel.format !== "bdsl-mlp-v1") personalModel = null;
+  } catch { personalModel = null; }
+}
+
+function useModel() {
+  const data = settings.usePersonal && personalModel ? personalModel : baseModel;
+  if (data) classifier = new Classifier(data);
+}
+
+function renderLearn() {
+  const fresh = Math.max(0, learned.count - settings.learnedAtUpdate);
+  $("learn-count").textContent = learned.count
+    ? `Saved from your words: ${learned.count} letters of ${learned.signs} signs (${fresh} new since the last update).`
+    : "Nothing saved yet. Spell a word and pick it from the suggestions.";
+  const info = personalModel && personalModel.personal;
+  $("learn-model").textContent = info
+    ? `Personal model: trained ${info.date} with ${info.own_samples} of your letters${settings.usePersonal ? " (in use)" : ""}.`
+    : "No personal model yet: the app uses the model trained on other people.";
+  $("use-personal").checked = settings.usePersonal && !!personalModel;
+  $("use-personal").disabled = !personalModel;
+  $("btn-learn").disabled = training || !apiOk || learned.count < MIN_LEARNED;
+  $("btn-learn").textContent = training ? "Training…" : "Update my model";
+  if (!apiOk) learnStatus("Updating needs the app started with: python start.py");
+  else if (!training && learned.count < MIN_LEARNED) learnStatus(`Pick at least ${MIN_LEARNED} letters' worth of words first.`);
+}
+function learnStatus(text, isError = false) {
+  $("learn-status").textContent = text;
+  $("learn-status").classList.toggle("err", isError);
+}
+
+async function updateModel() {
+  if (training || !apiOk || learned.count < MIN_LEARNED) return;
+  training = true; renderLearn();
+  learnStatus("Training your personal model on this computer. This takes a few minutes; you can keep using the app.");
+  try {
+    const res = await fetch("api/personalize", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ samples: learned.toJSON() }) });
+    let st = await res.json();
+    if (!res.ok && res.status !== 409) throw new Error(st.error || res.statusText);
+    while (st.state === "training") {
+      await new Promise((r) => setTimeout(r, 2000));
+      st = await (await fetch("api/personalize")).json();
+    }
+    if (st.state !== "ready") throw new Error(st.message || "training failed");
+    await loadPersonal();
+    settings.usePersonal = true;
+    settings.learnedAtUpdate = learned.count;
+    saveSettings();
+    useModel();
+    learnStatus("Your personal model is ready and in use.");
+  } catch (err) {
+    learnStatus(`Could not update: ${err.message}`, true);
+  } finally {
+    training = false; renderLearn();
+  }
+}
+
+async function forgetLearned() {
+  if (training) return;
+  if (!confirm("Forget the letters saved from your words and delete your personal model?")) return;
+  learned.clear();
+  store.set("learned", []);
+  settings.learnedAtUpdate = 0; saveSettings();
+  if (apiOk) { try { await fetch("api/personalize", { method: "DELETE" }); } catch { /* offline */ } }
+  personalModel = null;
+  useModel();
+  renderLearn();
+  learnStatus("Forgotten. The app uses the model trained on other people again.");
+}
+
 // ---------- chart ----------
 function buildChart(data) {
   $("chart").replaceChildren(...data.classes.map((c) => el("figure", {},
@@ -525,6 +618,11 @@ on("btn-listen", toggleListen);
 on("btn-reply", sendReply);
 on("btn-add-phrase", addPhrase);
 on("btn-teach", () => startTeach());
+on("btn-learn", updateModel);
+on("btn-forget", forgetLearned);
+$("use-personal").addEventListener("change", (e) => {
+  settings.usePersonal = e.target.checked; saveSettings(); useModel(); renderLearn();
+});
 on("btn-help", () => {
   const help = $("help"), open = help.hidden;
   help.hidden = !open;

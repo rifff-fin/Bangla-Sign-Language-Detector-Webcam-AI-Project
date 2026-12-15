@@ -103,7 +103,7 @@ def fig_words():
     r = c.load_json("e4_words")
     if not r:
         return
-    methods = [("exact", "Exact\nlookup"), ("edit", "Edit\ndistance"), ("app", "Look-alike\n(app)"),
+    methods = [("exact", "Exact\nlookup"), ("edit", "Edit\ndistance"), ("app", "Look-alike\n(first app)"),
                ("channel", "Look-alike\n+ edit (ours)"), ("oracle", "Oracle\nrates")]
     fig, ax = plt.subplots(figsize=(COL, 2.1))
     x = np.arange(len(methods))

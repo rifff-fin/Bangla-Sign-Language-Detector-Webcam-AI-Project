@@ -181,6 +181,8 @@
       <p><b>3. Send.</b> Press Send (or Enter). Turn on <b>Auto-speak</b> to have it read aloud to the other person.</p>
       <p><b>4. The other person answers</b> by pressing <b>🎤 Listen</b> and speaking Bangla, or by typing. Their words appear big on the left.</p>
       <p><b>Faster:</b> use the ready-made phrases, or teach the app your own sign for a whole word (“My signs”).</p>
+      <p><b>Better for you:</b> pick words from the suggestions (tap, or keys 1–5). The app keeps those letters and learns your way of
+        signing when you press “Update my model” (“Learn from my words”).</p>
       <p><b>Limits:</b> it reads finger-spelled letters and digits plus your taught signs, not moving sign-language sentences.
         On a new person it is right about 7 times out of 10. Good light and a plain background help a lot.</p>
     </div>
@@ -223,6 +225,20 @@
       <ul class="signs-list" id="signs-list"></ul>
       <label class="help" for="sensitivity" style="display:block;margin-top:8px">Match strictness: <b id="sensitivity-val"></b></label>
       <input type="range" id="sensitivity" min="2" max="9" step="0.5" value="5" style="width:100%">
+    </div>
+
+    <div class="card">
+      <h2>Learn from my words</h2>
+      <p class="help" style="margin:0">When you pick a suggested word, the app keeps the hand shapes of its letters, now with the
+        right letter names. Update your model now and then, so it learns how <i>you</i> sign. Everything stays on this computer.</p>
+      <p class="help" id="learn-count" style="margin:8px 0 0"></p>
+      <p class="help" id="learn-model" style="margin:4px 0 0"></p>
+      <div class="row">
+        <button class="primary" id="btn-learn">Update my model</button>
+        <button id="btn-forget">Forget</button>
+      </div>
+      <label class="help" style="display:block;margin-top:6px"><input type="checkbox" id="use-personal"> Use my personal model</label>
+      <div class="status" id="learn-status"></div>
     </div>
 
     <details class="card settings">

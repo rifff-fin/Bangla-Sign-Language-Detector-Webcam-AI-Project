@@ -1,6 +1,6 @@
 # ✅ Project status — Bangla Sign Language Detector
 
-_Last updated: 2026-12-14. Built and tested step by step from [README.md](README.md)._
+_Last updated: 2026-12-15. Built and tested step by step from [README.md](README.md)._
 
 ## Short answer
 
@@ -41,7 +41,7 @@ app much more accurate for your hand.
 | Level 3 — 37 letters + BdSL47 | ✅ Done |
 | Level 4 — web version | ✅ Done |
 
-Tests: **38 passed** — run `.\.venv\Scripts\python.exe -m pytest tests`
+Tests: **45 passed** — run `.\.venv\Scripts\python.exe -m pytest tests`
 
 ### Conversation mode (added after your request: "not good for full conversation")
 
@@ -51,6 +51,8 @@ Tests: **38 passed** — run `.\.venv\Scripts\python.exe -m pytest tests`
 | Conversation screen in the web app: your message, word suggestions, chat, Send, Speak, Listen, quick phrases | ✅ Done, tested in Chrome |
 | Teach your own word signs ("My signs") | ✅ Done, tested in Chrome |
 | One-command start (`start.bat` / `python start.py`) | ✅ Done, tested |
+| Close words in the suggestions (a letter misread, missing or extra still finds the word) | ✅ Done, 2 tests (Python = JS) |
+| "Learn from my words": the app keeps the letters of the words you pick; "Update my model" retrains on your computer (`personalize.py`) | ✅ Done, 5 tests, tested end to end in a browser |
 
 **What was tested in Chrome** (fake camera that shows the sign photos, real page, real models):
 spelled আ + ম + ই → the message box shows **আমি** (suggestions: আমি, আমিও, আমিই…) → lowered the hand →
@@ -69,6 +71,15 @@ How it works:
   (on people it never saw), e.g. **typed ত = really শ/ষ/স 40%**. The word guesser uses this: a common word with a
   look-alike letter can still win (typed ত + এ → **সে**). Tested by spelling 1,500 common words with the real
   signs of people the model never saw: **words right 60% → 74%** (and 12% → 17% for a very hard signer).
+- **Close words.** If a letter was misread, missed or signed twice, the suggestions also show the closest
+  dictionary words (fewest letters different, most common first). In the research simulation this puts the
+  right word in the top 5 for **89%** of common words, up from 55%.
+- **Learn from my words.** When you tap a suggestion, the app knows which letters you meant, so it keeps the hand
+  shapes of that word with the right letter names (only in this browser). After 25 words or more, press
+  **Update my model** (card "Learn from my words"): `start.py` retrains the model on this computer with your
+  letters counted 10 times (a few minutes; you can keep using the app), and the app switches to it. "Use my
+  personal model" switches back and forth; **Forget** deletes your letters and the personal model. In the research
+  simulation, 200 picked words raised word accuracy for a new person from **72% to 85%**.
 - **Finishing a word.** Lower your hand for about 1 second, or press **Space** / "Next word", or tap a suggestion
   (keys **1–5**). Optional: send automatically when the hand is down for a few seconds (Settings).
 - **Speak / Listen.** "Speak" reads your message aloud. "Listen" types what the other person says
@@ -193,8 +204,9 @@ In the app: **Start camera** → hold a sign ~1 s to add it → lower your hand 
 | `app.py` | live detector + word builder |
 | `check_photos.py` | quick pipeline check on 47 example photos |
 | `export_web.py` | model → `web/model.json` for the browser |
-| `start.py`, `start.bat` | one-command start: prepare model if needed, serve `web/`, open the browser |
-| `web/` | conversation app: `index.html`, `main.js` (page), `bdsl.js` (model), `composer.js` (message + timers), `custom.js` (your signs), `phrases.js`, `words.js` |
+| `start.py`, `start.bat` | one-command start: prepare model if needed, serve `web/`, open the browser; also retrains your personal model on request |
+| `personalize.py` | personal model: retrain with the letters of the words you picked → `web/personal_model.json` |
+| `web/` | conversation app: `index.html`, `main.js` (page), `bdsl.js` (model), `composer.js` (message + timers), `custom.js` (your signs), `learn.js` (letters from picked words), `phrases.js`, `words.js` |
 | `labels.json` | sign id → Bangla letter(s), all 47 |
 | `assets/signs/` | example photo of every sign (BdSL47 paper, Table 2, CC BY 4.0) |
 | `docs/sign_chart_*.png` | the full sign chart pages from the paper |

@@ -13,11 +13,12 @@ Decoders (all return the word for the typed letters):
   exact   : most frequent dictionary word with exactly the typed letters (the app before E4)
   edit    : dictionary word with the smallest edit distance, ties by frequency
             (Levenshtein matching, as in earlier Bangla sign-to-text systems)
-  app     : word frequency x look-alike rates, exactly as the app (words.py): best exact-length word,
-            nothing if no word fits (the app then types the letters); top-5 = the app's suggestions
-            (exact-length words, then longer words that start with the same signs)
+  app     : word frequency x look-alike rates, as in the first version of the app: best exact-length
+            word, nothing if no word fits (the app then types the letters); top-5 = exact-length words,
+            then longer words that start with the same signs
   channel : the same score, completed by edit distance: if no word fits, the closest word by edit
             distance; top-5 = exact-length look-alike words, then the closest words by edit distance
+            (= the app's suggestion list since this study, words.WordPredictor.suggest)
   oracle  : like channel, but look-alike rates measured on the test subject itself (upper bound)
   likelihood : variant of channel that uses P(typed | intended) instead of P(intended | typed),
             i.e. the textbook noisy-channel form (Kernighan et al. 1990)
@@ -102,7 +103,8 @@ class FastDecoder:
 
 
 def check_against_app(entries, look_alikes, rng):
-    """The fast decoder must give the same words as the app's words.py."""
+    """The fast decoders must give the same words as the app's words.py: the best exact word, and the
+    suggestion list (= look-alike words completed by edit distance)."""
     app = app_words.WordPredictor(look_alikes=look_alikes)
     fast = FastDecoder(entries, look_alikes)
     for _ in range(300):
@@ -110,9 +112,12 @@ def check_against_app(entries, look_alikes, rng):
         typed = tuple(int(x) for x in s)
         if rng.random() < 0.7:                    # change some letters to look-alikes / random ones
             typed = tuple(int(rng.integers(37)) if rng.random() < 0.3 else x for x in typed)
+        if rng.random() < 0.2 and len(typed) > 1:  # or drop the last sign (word not finished)
+            typed = typed[:-1]
         b = fast.best(typed)
         assert (entries[b][1] if b is not None else None) == app.best_exact(typed), typed
-        assert [entries[i][1] for i in fast.top5(typed)] == app.suggest(typed), typed
+        _, five = completed(fast, typed, fast.edit_top([typed])[0])
+        assert [entries[i][1] for i in five] == app.suggest(typed), typed
 
 
 def likelihood_alikes(y_true, y_pred, letters=c.LETTERS, min_count=10, min_rate=0.1):

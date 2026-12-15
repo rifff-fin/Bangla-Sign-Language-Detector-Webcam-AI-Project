@@ -197,8 +197,8 @@ def report_e4():
         return
     folds = r["folds"]
     methods = [("letters", "Letters only (no dictionary)"), ("exact", "Exact dictionary lookup"),
-               ("edit", "Edit-distance matching"), ("app", "Look-alike score, as in the application"),
-               ("channel", "Look-alike score + edit distance (ours)"),
+               ("edit", "Edit-distance matching"), ("app", "Look-alike score (first application version)"),
+               ("channel", "Look-alike score + edit distance (ours, in the application)"),
                ("likelihood", "\\quad likelihood form $P(\\hat{s}\\mid s)$"),
                ("oracle", "\\quad with test-signer rates (oracle)")]
 

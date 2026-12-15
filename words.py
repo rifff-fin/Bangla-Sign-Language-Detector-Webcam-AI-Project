@@ -3,7 +3,9 @@
 You spell a word sign by sign. Many signs stand for more than one letter (শ/ষ/স),
 and vowel signs inside words (কার: া ি ু ...) are spelled with the vowel's sign
 (আমি = আ + ম + ই). So a list of signs can mean several words. This module finds
-the real Bangla words that match the signs, most common first.
+the real Bangla words that match the signs, most common first, and also words that are
+one or two signs away (a sign the camera read wrong, missed or added; or a word not
+finished yet). This is the decoder evaluated in the research paper (research/e4_words.py).
 
     python words.py            # builds assets/words_bn.txt from a word-frequency list
     python words.py --demo     # shows a few predictions
@@ -57,6 +59,17 @@ def word_to_signs(word):
     return tuple(out) if out else None
 
 
+def edit_distance(a, b):
+    """Levenshtein distance between two sign sequences (insert, delete or change a sign = 1)."""
+    prev = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        cur = [i]
+        for j, y in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (x != y)))
+        prev = cur
+    return prev[-1]
+
+
 def raw_text(signs, labels):
     """Signs -> plain letters (first letter of each sign), used when no word matches."""
     return "".join(hu.typed_text(labels.get(s, "")) for s in signs)
@@ -78,6 +91,9 @@ class WordPredictor:
                     self.entries.append((signs, word, int(count)))
                 if max_words and len(self.entries) >= max_words:
                     break
+        self.by_length = {}        # number of signs -> entry indices, most common first
+        for i, (signs, _, _) in enumerate(self.entries):
+            self.by_length.setdefault(len(signs), []).append(i)
 
     def set_look_alikes(self, look_alikes):
         """{typed: {really: rate}} from train.py: e.g. typed ত is really শ/ষ/স 35% of the time."""
@@ -105,13 +121,32 @@ class WordPredictor:
         longer.sort(key=lambda t: -t[0])
         return exact, longer
 
+    def closest(self, signs, k=5, skip=()):
+        """The k words whose signs are closest to `signs` (edit distance), the more common word
+        first when two are equally close. Words in `skip` are left out."""
+        signs, found = tuple(signs), []
+        longest = max(self.by_length, default=0)
+        for gap in range(max(len(signs), longest) + 1):
+            # words whose length differs by `gap` are at least `gap` away: stop once they cannot win
+            if len(found) >= k and gap > sorted(found)[k - 1][0]:
+                break
+            for length in {len(signs) - gap, len(signs) + gap}:
+                for i in self.by_length.get(length, ()):
+                    if self.entries[i][1] not in skip:
+                        found.append((edit_distance(signs, self.entries[i][0]), i))
+        return [self.entries[i][1] for _, i in sorted(found)[:k]]
+
     def suggest(self, signs, k=5):
-        """Best k words: words that are exactly these signs first, then longer words
-        that start with them. Most likely first inside each group."""
+        """Best k words: words that are exactly these signs first (look-alike letters included),
+        then the closest words by edit distance (a sign read wrong, missed or added, or a word
+        still being spelled). Most likely first inside each group."""
         if not signs:
             return []
-        exact, longer = self._ranked(tuple(signs))
-        return [w for _, w in exact[:k]] + [w for _, w in longer[:max(0, k - len(exact))]]
+        exact, _ = self._ranked(tuple(signs))
+        out = [w for _, w in exact[:k]]
+        if len(out) < k:
+            out += self.closest(signs, k - len(out), skip=set(out))
+        return out
 
     def best_exact(self, signs):
         """The most likely word that is exactly these signs, or None."""

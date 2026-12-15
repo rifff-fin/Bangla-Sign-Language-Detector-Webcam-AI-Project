@@ -31,8 +31,31 @@ def test_predictions(wp):
     assert wp.suggest(words.word_to_signs("ভালো"))[0] == "ভালো"
     assert "ধন্যবাদ" in wp.suggest(words.word_to_signs("ধন্যবাদ"))
     assert wp.best_exact((1, 31, 2)) == "আমি"
-    assert all(w.startswith("আম") for w in wp.suggest((1, 31)))   # prefix -> longer words
+    assert "আমি" in wp.suggest((1, 31))                          # word not finished yet
     assert wp.suggest(()) == []
+
+
+def test_close_words_when_a_sign_is_wrong_missing_or_extra(wp):
+    ami = words.word_to_signs("আমি")                               # (1, 31, 2)
+    assert wp.best_exact((1, 30, 2)) != "আমি"                      # ম read as ব/ভ: no exact match ...
+    assert "আমি" in wp.suggest((1, 30, 2))                         # ... but it is suggested
+    assert "আমি" in wp.suggest((1, 2))                             # a sign missed
+    assert "আমি" in wp.suggest((1, 31, 31, 2))                     # a sign added (held twice)
+    assert wp.suggest(ami)[0] == "আমি"                             # exact words still come first
+    assert len(wp.suggest((1, 30, 2))) == 5 and len(set(wp.suggest((1, 30, 2)))) == 5
+
+
+def test_edit_distance_and_closest(wp):
+    assert words.edit_distance((1, 31, 2), (1, 31, 2)) == 0
+    assert words.edit_distance((1, 30, 2), (1, 31, 2)) == 1
+    assert words.edit_distance((1, 2), (1, 31, 2)) == 1
+    assert words.edit_distance((), (1, 2)) == 2
+    close = wp.closest((1, 30, 2), k=10)
+    d = [words.edit_distance((1, 30, 2), words.word_to_signs(w)) for w in close]
+    assert d == sorted(d)                                           # closest first
+    brute = sorted((words.edit_distance((1, 30, 2), s), i) for i, (s, _, _) in enumerate(wp.entries))
+    assert close == [wp.entries[i][1] for _, i in brute[:10]]      # same as checking every word
+    assert "আমি" not in wp.closest((1, 30, 2), k=10, skip={"আমি"})
 
 
 # typed ত (24) is really শ/ষ/স (33) 35% of the time; typed শ is almost always right
@@ -62,6 +85,7 @@ def test_js_words_match_python(alikes, tmp_path):
     wp = words.WordPredictor(look_alikes=alikes)
     queries = [list(words.word_to_signs(w)) for w in ("আমি", "ভালো", "কেমন", "পানি", "সাহায্য", "দুঃখিত", "সে", "তোকে")]
     queries += [[1], [33], [24], [1, 31], [30, 1], [24, 5], [24, 7, 9], [99]]
+    queries += [[1, 30, 2], [1, 2], [1, 31, 31, 2], [30, 1, 32], [33, 33], [27, 23, 16, 30, 1]]   # errors
     script = tmp_path / "check.mjs"
     web = (ROOT / "web" / "words.js").as_uri()
     script.write_text(

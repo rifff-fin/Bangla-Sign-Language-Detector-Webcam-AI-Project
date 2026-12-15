@@ -237,12 +237,13 @@ Our \emph{look-alike decoder} scores
 where $R(s \mid \hat{s})$ is the fraction of a held-out validation signer's samples recognised as
 $\hat{s}$ that were really sign $s$. Only rates of at least 0.1 are kept (the diagonal always, at least 0.01),
 and $R(\hat{s}\mid\hat{s}) = 1$ for signs that have no look-alike, so the decoder falls back to exact lookup
-where the recogniser is reliable. In the application, the five suggestions are the best words of the same
-length followed by longer words that start with the same signs (useful while a word is still being spelled),
-and if no word has a non-zero score the recognised letters are typed as they are, so that names can be
-spelled. For complete words we also evaluate the score \emph{completed by edit distance}: if no word has a
-non-zero score, the closest word by edit distance is chosen, and free places in the top-5 list are filled
-with the closest words by edit distance instead of longer words. We also test the textbook noisy-channel
+where the recogniser is reliable. In the first version of the application, the five suggestions were the
+best words of the same length followed by longer words that start with the same signs, and if no word had a
+non-zero score the recognised letters were typed as they are, so that names can be spelled. We also evaluate
+the score \emph{completed by edit distance}: if no word has a non-zero score, the closest word by edit
+distance is chosen, and free places in the top-5 list are filled with the closest words by edit distance
+(Levenshtein distance over sign sequences, ties broken by word frequency) instead of longer words. The
+application now uses this completed top-5 list for its suggestions. We also test the textbook noisy-channel
 form~\cite{kernighan1990spelling}, which replaces $R(s \mid \hat{s})$ by $P(\hat{s} \mid s)$, and an
 oracle that measures $R$ on the test signer itself.
 
@@ -478,7 +479,7 @@ correctly (top-1) and among the five suggestions (top-5); mean and standard devi
 In this simulation the recogniser is right on \letterAccWords\% of the test signers' letter samples, and the
 signs of a whole word are all right for only \wordLettersTokenTopOne\% of frequent words (Table~\ref{tab:words}). Exact lookup is
 slightly worse than the letters themselves (\wordExactTokenTopOne\%), because a correct sign sequence can
-still stand for several words. The look-alike score as used in the application raises top-1 accuracy to
+still stand for several words. The look-alike score as used in the first version of the application raises top-1 accuracy to
 \wordAppTokenTopOne\% ($p = \pAppExactToken$ against exact lookup); it can only repair confusions that the
 validation signer also made, and when no word fits, it types the letters.
 
@@ -554,8 +555,7 @@ after 200 words), in proportion to how often they occur in words, which is what 
 Without user action, only \autoLabelAccTwoHundred\% of the labels taken from the top-1 word are correct; the
 gain is smaller and, for words, stops after the first 25 words (\autoWordTwentyFive\% after 25 words,
 \autoWordTwoHundred\% after 200; letters \autoTwoHundred\%): the user's pick is what makes the labels
-reliable. The application already shows the suggestions; keeping the samples of picked
-words and retraining from time to time is not yet implemented.
+reliable. The application now implements this procedure (Section~\ref{sec:system}).
 
 % =====================================================================================================
 \section{Recommendations}
@@ -597,13 +597,22 @@ feature extraction and the MLP were ported to JavaScript; the trained weights ar
 \webModelKB{} KB JSON file, and automated tests check that the JavaScript and Python implementations give the
 same outputs. A sign is accepted when at least 7 of the last 10 frames agree with a mean confidence of at
 least 0.6, and it is typed after it has been held for one second. While a word is being spelled, five
-suggestions from the look-alike score (Section~\ref{sec:decoder}) can be picked with one tap or key press;
-lowering the hand for 1.2~s ends the word with the best-scoring dictionary word, or with the letters as signed
-if no word fits. The edit-distance completion evaluated in Section~\ref{sec:words} and learning from picked
-words (Section~\ref{sec:picked}) are not yet part of the application. Digits are typed directly. The finished message is shown in a conversation view and can be read aloud with the browser's
+suggestions from the look-alike score completed by edit distance (Section~\ref{sec:decoder}) can be picked
+with one tap or key press; JavaScript and Python versions of the decoder are tested to give the same
+suggestions. Lowering the hand for 1.2~s ends the word with the best-scoring dictionary word, or with the
+letters as signed if no word has a non-zero score, so that names can still be spelled; the closest
+dictionary words are then offered as suggestions. Digits are typed directly. The finished message is shown in a conversation view and can be read aloud with the browser's
 speech synthesis; the hearing partner can answer by typing or by speaking (browser speech recognition for
 Bangla). Users can also store frequent phrases and teach their own one-hand signs for whole words, which are
 matched by nearest neighbour in the standardised shape-feature space.
+
+\textbf{Learning from picked words.} When the user picks a suggestion that has as many signs as were spelled,
+the application stores the landmark features of each spelled sign with the corresponding sign of the picked
+word as its label (in the browser, at most 3{,}000 samples). On request (``Update my model''), the small local
+server that serves the application retrains the classifier on the computer, on BdSL47, the user's own
+recordings and these samples counted ten times, with mirrored copies (as in Section~\ref{sec:picked}), and
+the browser switches to the new model; the user can return to the general model or delete the stored samples
+at any time. The landmark features never leave the computer.
 
 \textbf{Speed.} On a laptop CPU (\cpuName), MediaPipe hand landmark detection with the Python package took a
 median of \mpMedian~ms per 640$\times$480 frame (95th percentile \mpPninetyfive~ms), and the classifier took
@@ -655,8 +664,8 @@ signer, whereas changes aimed at hand geometry and pooling the two datasets do n
 For a typing aid, the user is the most valuable source of information. Matching the recognised signs against a
 dictionary decodes \wordChannelTokenTopOne\% of frequent words correctly for unseen signers, and retraining with
 the samples of the words the user picks raises word accuracy from \pickWordBase\% to \pickWordTwoHundred\%
-after 200 words, without any enrolment session. Building this into the application, and a study with Deaf
-signers, are the next steps; our benchmark splits allow future work to report comparable results on new
+after 200 words, without any enrolment session. Both are part of the application. A study with Deaf
+signers using it is the next step; our benchmark splits allow future work to report comparable results on new
 signers.
 
 \section*{Ethics Statement}
