@@ -97,6 +97,9 @@ def report_e1():
         macros["peopleDropMin"], macros["peopleDropMax"] = f"{min(people_drops):.1f}", f"{max(people_drops):.1f}"
         macros["nPeopleGapLarger"] = str(sum(b > a for a, b in zip(block_drops, people_drops)))
         macros["nConfigs"] = str(len(block_drops))
+        n_larger = sum(b > a for a, b in zip(block_drops, people_drops))
+        macros["peopleGapShare"] = (f"all {len(block_drops)}" if n_larger == len(block_drops)
+                                    else f"{n_larger} of the {len(block_drops)}")
     best_rand = max(r["configs"].values(), key=lambda v: np.mean([x["acc"] for x in v["random"].values()]))
     best_lso = max(r["configs"].values(), key=lambda v: np.mean([x["acc"] for x in v["lso"].values()]))
     macros["bestRandModel"] = c.MODEL_NAMES[best_rand["model"]] + f" ({REP_NAME[best_rand['rep']]})"
@@ -144,9 +147,9 @@ def report_e2():
     table = ("\\begin{table}[t]\n\\centering\n\\caption{Ablation on unseen signers (LSO, 10 folds; MLP; "
              "accuracy \\%, mean $\\pm$ std). \\emph{Mirrored test}: the same test hands flipped left/right, "
              "i.e.\\ as a left-handed signer would appear. $^\\dagger$Application model.}\n"
-             "\\label{tab:ablation}\n\\small\n\\begin{tabular}{lcc}\n\\toprule\n"
+             "\\label{tab:ablation}\n\\small\n\\resizebox{\\columnwidth}{!}{%\n\\begin{tabular}{lcc}\n\\toprule\n"
              "Input & Test as recorded & Mirrored test \\\\\n\\midrule\n" + "".join(rows) +
-             "\\bottomrule\n\\end{tabular}\n\\end{table}\n")
+             "\\bottomrule\n\\end{tabular}}\n\\end{table}\n")
     c.write_tex("e2_ablation", macros, [table])
 
 
@@ -351,7 +354,7 @@ def report_e7():
              "features; accuracy \\%, mean $\\pm$ std). Top: models trained on one alphabet subject and tested on the same "
              "subject (10 subjects, 37 letters). Bottom: all 47 signs; the blocked split leaves out 2 samples on "
              "each side of the test stretch.}\n\\label{tab:recording}\n\\small\n"
-             "\\setlength{\\tabcolsep}{3pt}\n\\begin{tabular}{p{1.45cm}p{2.25cm}p{2.0cm}c}\n\\toprule\n"
+             "\\setlength{\\tabcolsep}{3pt}\n\\begin{tabular}{>{\\raggedright\\arraybackslash}p{1.45cm}>{\\raggedright\\arraybackslash}p{2.25cm}>{\\raggedright\\arraybackslash}p{2.0cm}c}\n\\toprule\n"
              "People & Trained on & Tested on & Accuracy \\\\\n\\midrule\n" + "".join(rows) +
              "\\bottomrule\n\\end{tabular}\n\\end{table}\n")
     c.write_tex("e7_recordings", macros, [table])
@@ -472,9 +475,10 @@ def report_e9():
     table = ("\\begin{table}[t]\n\\centering\n\\caption{Accuracy on new signers (\\%, mean $\\pm$ std over folds). "
              "BdSL47: leave-subjects-out (10 folds); BSL-Static-48: leave-one-volunteer-out (5 folds); Cross: trained on "
              "all of BdSL47, tested on all of BSL-Static-48. BSL-Static-48 was not used to design the changes.}\n"
-             "\\label{tab:improve}\n\\small\n\\setlength{\\tabcolsep}{3pt}\n\\begin{tabular}{lccc}\n\\toprule\n"
+             "\\label{tab:improve}\n\\small\n\\setlength{\\tabcolsep}{3pt}\n\\resizebox{\\columnwidth}{!}{%\n"
+             "\\begin{tabular}{lccc}\n\\toprule\n"
              "Model & BdSL47 & BSL-St.-48 & Cross \\\\\n\\midrule\n" + "".join(rows) +
-             "\\bottomrule\n\\end{tabular}\n\\end{table}\n")
+             "\\bottomrule\n\\end{tabular}}\n\\end{table}\n")
     conf_rows = []
     for v, K in (("base", "Base"), ("frame_aug", "Ours")):
         cf = r["confidence"][v]

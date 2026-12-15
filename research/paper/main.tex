@@ -5,11 +5,16 @@
 \setmainfont{texgyretermes}[Extension=.otf, UprightFont=*-regular, BoldFont=*-bold,
   ItalicFont=*-italic, BoldItalicFont=*-bolditalic]
 \newfontfamily\bnfont[Path=fonts/, Extension=.ttf, Script=Bengali]{NotoSansBengali-Regular}
-\newcommand{\bn}[1]{{\bnfont #1}}
+% The Bangla font has no "/" glyph, so a slash inside \bn{...} (e.g. \bn{ব/ভ}) is set in the main font.
+\makeatletter
+\DeclareRobustCommand{\bn}[1]{\bn@part#1/\bn@end}
+\def\bn@part#1/#2\bn@end{{\bnfont #1}\if\relax\detokenize{#2}\relax\else/\bn@part#2\bn@end\fi}
+\makeatother
 \usepackage{amsmath}
 \usepackage{booktabs}
 \usepackage{graphicx}
-\usepackage{url}
+\usepackage{xurl}             % URLs may break anywhere (no stretched lines)
+\usepackage{array}
 \usepackage[hidelinks]{hyperref}
 
 \input{generated/dataset}
@@ -27,7 +32,7 @@
 
 \begin{document}
 
-\title{Landmark-Based Bangla Fingerspelling for New Users:\\ Unseen Signers, Two Datasets,\\
+\title{Landmark-Based Bangla Fingerspelling\\ for New Users: Unseen Signers, Two Datasets,\\
 and Learning from the Words They Pick}
 
 \author{\IEEEauthorblockN{Abdullah Al Rifat}
@@ -325,8 +330,8 @@ recognises only \accOneFirstHalf\% of the second half (\minOneFirstHalf--\maxOne
 later samples of a recording differ systematically from earlier ones, and a random split hides this. With the data of all 20
 folders, the blocked split costs \blockDropMin--\blockDropMax{} points compared with the random split
 (Table~\ref{tab:protocols}); the MLP with shape features still reaches \accBlockMlpShapeNorm\% on an unseen
-stretch of a known person's recording. Holding out the person costs much more: for \nPeopleGapLarger{} of
-the \nConfigs{} settings, the step from the blocked split to LSO (\peopleDropMin--\peopleDropMax{} points) is
+stretch of a known person's recording. Holding out the person costs much more: for \peopleGapShare{}
+settings, the step from the blocked split to LSO (\peopleDropMin--\peopleDropMax{} points) is
 larger than the step from the random to the blocked split. $k$-NN on the CSV coordinates is the most affected
 by near-copies (\accRandKnnRaw\% $\to$ \accBlockKnnRaw\%), as expected for a method that labels a sample by
 its closest training samples. Blocking can also make the
@@ -350,7 +355,7 @@ gap between the random split and practice comes from new people.
 \textbf{Across datasets.} Trained on all of BdSL47, the application's model recognises \crossToBsl\% of the
 BSL-Static-48 photos (\crossToBslMin--\crossToBslMax\% per volunteer), less than a model trained on four
 BSL-Static-48 volunteers (\bslLovoMlpShapeNorm\%). Trained on the five BSL-Static-48 volunteers, it
-recognises only \crossToBdsl\% of BdSL47. \crossToBslNRare{} signs are recognised in fewer than 2\% of the
+recognises only \crossToBdsl\% of BdSL47. Of the 47 signs, \crossToBslNRare{} are recognised in fewer than 2\% of the
 BSL-Static-48 photos: \crossToBslRare. To see whether such failures come from the classifier or from the data,
 we compared the signs without any classifier, using the mean shape features of every sign in each dataset.
 For \formFarSigns{}, at least \formFarMin{} \emph{other} signs of the other dataset lie closer to the sign's
@@ -676,7 +681,7 @@ collected. The application processes
 the camera image locally in the browser.
 
 \section*{Data and Code Availability}
-Code, experiment scripts, results and this paper's sources:
+The code, experiment scripts and results, and the sources of this paper, are available at
 \url{https://github.com/rifff-fin/Bangla-Sign-Language-Detector-Webcam-AI-Project}. The folder
 \texttt{research/benchmark} defines the signer-independent splits used here (BdSL47 leave-subjects-out and
 blocked, BSL-Static-48 leave-one-volunteer-out, and across datasets), with the mapping between the two
